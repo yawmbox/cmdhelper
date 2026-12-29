@@ -10,7 +10,14 @@ import sys
 import os
 import re
 from typing import List, Dict, Any, Optional, Tuple
-from .db import CommandDatabase, PROTECTED_CATEGORIES, extract_placeholders
+from . import __version__
+from .db import CommandDatabase, extract_placeholders
+from .i18n import (
+    get_all_commands_label,
+    is_all_commands_category,
+    is_protected_category,
+    t,
+)
 from .runner import run_command_in_terminal
 
 
@@ -166,7 +173,7 @@ def prompt_input(stdscr, title: str, prompt_text: str, default_val: str = "") ->
     win.erase()
     draw_box(win, 0, 0, box_h, box_w, title, 3, is_modal=True)
     safe_addstr(win, 2, 2, prompt_text, curses.color_pair(3) | curses.A_BOLD, box_w - 4)
-    safe_addstr(win, 5, 2, "[ENTER] Conferma   [ESC] Annulla", curses.color_pair(7), box_w - 4)
+    safe_addstr(win, 5, 2, t("modal_input_hint"), curses.color_pair(7), box_w - 4)
 
     try:
         while True:
@@ -243,8 +250,8 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
     if len(placeholders) == 1:
         p_curr = placeholders[0]
         p_meta = params_info.get(p_curr, {})
-        p_desc = p_meta.get("description", f"Parametro {{{p_curr}}}")
-        new_val = prompt_input(stdscr, f"Valore per {{{p_curr}}}", p_desc, values[p_curr])
+        p_desc = p_meta.get("description") or t("param_label_braces", name=p_curr)
+        new_val = prompt_input(stdscr, t("modal_param_single_title", name=p_curr), p_desc, values[p_curr])
         if new_val is None:
             return None
         return raw_cmd.replace(f"{{{p_curr}}}", new_val)
@@ -266,9 +273,18 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
         win.keypad(True)
         win.erase()
 
-        draw_box(win, 0, 0, box_h, box_w, f"Compilazione Parametri: {cmd_data.get('title', '')[:30]}", 3, is_modal=True)
+        draw_box(
+            win,
+            0,
+            0,
+            box_h,
+            box_w,
+            t("modal_params_title", title=cmd_data.get("title", "")[:30]),
+            3,
+            is_modal=True,
+        )
 
-        safe_addstr(win, 1, 2, "Inserisci i valori per ciascun parametro:", curses.color_pair(3), box_w - 4)
+        safe_addstr(win, 1, 2, t("modal_params_prompt"), curses.color_pair(3), box_w - 4)
 
         # Draw parameter input fields
         start_y = 3
@@ -278,7 +294,7 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
                 break
 
             p_meta = params_info.get(p_name, {})
-            p_desc = p_meta.get("description", f"Parametro {p_name}")
+            p_desc = p_meta.get("description") or t("param_label_fallback", name=p_name)
             is_active = (i == current_idx)
 
             field_attr = curses.color_pair(2) if is_active else curses.A_NORMAL
@@ -301,10 +317,18 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
             preview_cmd = preview_cmd.replace(f"{{{k}}}", v)
 
         prev_y = box_h - 3
-        safe_addstr(win, prev_y, 2, "Anteprima: ", curses.color_pair(3) | curses.A_BOLD)
-        safe_addstr(win, prev_y, 13, preview_cmd, curses.color_pair(4) | curses.A_BOLD, max(1, box_w - 15))
+        prev_label = t("modal_preview_label")
+        safe_addstr(win, prev_y, 2, prev_label, curses.color_pair(3) | curses.A_BOLD)
+        safe_addstr(
+            win,
+            prev_y,
+            2 + len(prev_label),
+            preview_cmd,
+            curses.color_pair(4) | curses.A_BOLD,
+            max(1, box_w - 4 - len(prev_label)),
+        )
 
-        shortcuts = "[SU/GIU] Naviga  [INVIO] Modifica  [C] Esegui  [E] Raw  [ESC] Annulla"
+        shortcuts = t("modal_params_hint")
         safe_addstr(win, box_h - 2, 2, shortcuts, curses.color_pair(7), box_w - 4)
         win.refresh()
 
@@ -321,9 +345,9 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
         elif key in (10, 13, curses.KEY_ENTER):  # ENTER on field -> edit
             p_curr = placeholders[current_idx]
             p_meta = params_info.get(p_curr, {})
-            p_desc = p_meta.get("description", f"Parametro {p_curr}")
+            p_desc = p_meta.get("description") or t("param_label_fallback", name=p_curr)
 
-            new_val = prompt_input(stdscr, f"Valore per {{{p_curr}}}", p_desc, values[p_curr])
+            new_val = prompt_input(stdscr, t("modal_param_single_title", name=p_curr), p_desc, values[p_curr])
             if new_val is not None:
                 values[p_curr] = new_val
                 # Recalculate preview_cmd immediately with updated values
@@ -337,7 +361,12 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
                     return preview_cmd
         elif key in (ord('e'), ord('E')):
             # Raw edit preview command
-            raw_edited = prompt_input(stdscr, "Modifica Comando Finale", "Modifica il comando prima dell'esecuzione:", preview_cmd)
+            raw_edited = prompt_input(
+                stdscr,
+                t("modal_raw_edit_title"),
+                t("modal_raw_edit_prompt"),
+                preview_cmd,
+            )
             if raw_edited is not None:
                 return raw_edited
 
@@ -368,7 +397,7 @@ def prompt_configure_params(
         params.append({
             "name": p_name,
             "default": meta.get("default", ""),
-            "description": meta.get("description") or f"Valore per {p_name}",
+            "description": meta.get("description") or t("param_default_desc", name=p_name),
         })
 
     current_idx = 0
@@ -388,11 +417,12 @@ def prompt_configure_params(
         win.keypad(True)
         win.erase()
 
-        modal_title = f"Parametri Segnaposto ({current_idx + 1}/{len(params)})"
+        modal_title = t("modal_cfg_params_title", curr=current_idx + 1, total=len(params))
         draw_box(win, 0, 0, box_h, box_w, modal_title, 3, is_modal=True)
 
-        safe_addstr(win, 1, 2, "Comando: ", curses.color_pair(3) | curses.A_BOLD)
-        safe_addstr(win, 1, 11, cmd_str, curses.color_pair(4), box_w - 13)
+        cmd_label = t("modal_cfg_cmd_label")
+        safe_addstr(win, 1, 2, cmd_label, curses.color_pair(3) | curses.A_BOLD)
+        safe_addstr(win, 1, 2 + len(cmd_label), cmd_str, curses.color_pair(4), max(1, box_w - 4 - len(cmd_label)))
 
         start_y = 3
         max_visible = max(1, (box_h - 6) // 2)
@@ -401,7 +431,8 @@ def prompt_configure_params(
         elif current_idx >= scroll_offset + max_visible:
             scroll_offset = current_idx - max_visible + 1
 
-        val_width = max(1, box_w - 17)
+        def_prefix = t("modal_cfg_default_prefix")
+        val_width = max(1, (box_w - 4) - len(def_prefix) - 1)
         for visible_i in range(max_visible):
             p_idx = scroll_offset + visible_i
             if p_idx >= len(params):
@@ -425,7 +456,7 @@ def prompt_configure_params(
                 display_def = p_default[:val_width - 1] + "…"
             else:
                 display_def = p_default[:val_width]
-            val_box = f"  Default: [{display_def:<{val_width}}]"
+            val_box = f"{def_prefix}{display_def:<{val_width}}]"
             safe_addstr(win, row_y + 1, 2, val_box, field_attr, box_w - 4)
 
         # Live preview with configured defaults applied
@@ -435,10 +466,18 @@ def prompt_configure_params(
                 preview_cmd = preview_cmd.replace(f"{{{p['name']}}}", p["default"])
 
         prev_y = box_h - 3
-        safe_addstr(win, prev_y, 2, "Anteprima: ", curses.color_pair(3) | curses.A_BOLD)
-        safe_addstr(win, prev_y, 13, preview_cmd, curses.color_pair(4) | curses.A_BOLD, box_w - 15)
+        prev_label = t("modal_preview_label")
+        safe_addstr(win, prev_y, 2, prev_label, curses.color_pair(3) | curses.A_BOLD)
+        safe_addstr(
+            win,
+            prev_y,
+            2 + len(prev_label),
+            preview_cmd,
+            curses.color_pair(4) | curses.A_BOLD,
+            max(1, box_w - 4 - len(prev_label)),
+        )
 
-        shortcuts = "[SU/GIU] Naviga  [INVIO] Default  [D] Desc  [S] Salva  [ESC] Annulla"
+        shortcuts = t("modal_cfg_hint")
         safe_addstr(win, box_h - 2, 2, shortcuts, curses.color_pair(7), box_w - 4)
         win.refresh()
 
@@ -456,8 +495,8 @@ def prompt_configure_params(
             curr = params[current_idx]
             new_default = prompt_input(
                 stdscr,
-                f"Default per {{{curr['name']}}}",
-                f"Valore di default per {{{curr['name']}}} (vuoto se nessuno):",
+                t("modal_cfg_def_title", name=curr["name"]),
+                t("modal_cfg_def_prompt", name=curr["name"]),
                 curr["default"],
             )
             if new_default is not None:
@@ -466,12 +505,12 @@ def prompt_configure_params(
             curr = params[current_idx]
             new_desc = prompt_input(
                 stdscr,
-                f"Descrizione per {{{curr['name']}}}",
-                f"Descrizione opzionale per {{{curr['name']}}}:",
+                t("modal_cfg_desc_title", name=curr["name"]),
+                t("modal_cfg_desc_prompt", name=curr["name"]),
                 curr["description"],
             )
             if new_desc is not None:
-                curr["description"] = new_desc.strip() or f"Valore per {curr['name']}"
+                curr["description"] = new_desc.strip() or t("param_default_desc", name=curr["name"])
 
 
 def prompt_add_edit_command(
@@ -486,7 +525,7 @@ def prompt_add_edit_command(
     to configure default values and optional descriptions.
     """
     is_edit = existing_cmd is not None
-    title_modal = "Modifica Comando" if is_edit else "Aggiungi Nuovo Comando"
+    title_modal = t("modal_edit_cmd_title") if is_edit else t("modal_add_cmd_title")
 
     title_val = existing_cmd.get("title", "") if is_edit else ""
     cat_val = existing_cmd.get("category", "Custom") if is_edit else (default_category or "Custom")
@@ -495,25 +534,25 @@ def prompt_add_edit_command(
     tags_val = ", ".join(existing_cmd.get("tags", [])) if is_edit else ""
 
     # Prompt step by step
-    t = prompt_input(stdscr, title_modal, "1. Titolo del comando (es. Backup cartella):", title_val)
-    if t is None or not t.strip():
+    t_val = prompt_input(stdscr, title_modal, t("modal_step1_title"), title_val)
+    if t_val is None or not t_val.strip():
         return False
 
-    c = prompt_input(stdscr, title_modal, "2. Categoria (es. Rete, Archivi, Custom):", cat_val)
+    c = prompt_input(stdscr, title_modal, t("modal_step2_cat"), cat_val)
     if c is None:
         return False
     if not c.strip():
         c = "Custom"
 
-    cmd_str = prompt_input(stdscr, title_modal, "3. Sintassi del comando (usa {param} per i segnaposto):", cmd_val)
+    cmd_str = prompt_input(stdscr, title_modal, t("modal_step3_cmd"), cmd_val)
     if cmd_str is None or not cmd_str.strip():
         return False
 
-    d = prompt_input(stdscr, title_modal, "4. Descrizione (opzionale):", desc_val)
+    d = prompt_input(stdscr, title_modal, t("modal_step4_desc"), desc_val)
     if d is None:
         return False
 
-    tg = prompt_input(stdscr, title_modal, "5. Tag separati da virgola (opzionale):", tags_val)
+    tg = prompt_input(stdscr, title_modal, t("modal_step5_tags"), tags_val)
     if tg is None:
         return False
     tags_list = [x.strip() for x in tg.split(",") if x.strip()]
@@ -531,7 +570,7 @@ def prompt_add_edit_command(
 
     if is_edit:
         db.update_command(existing_cmd["id"], {
-            "title": t.strip(),
+            "title": t_val.strip(),
             "category": c.strip(),
             "command": clean_cmd,
             "description": d.strip(),
@@ -540,7 +579,7 @@ def prompt_add_edit_command(
         })
     else:
         db.add_command(
-            title=t.strip(),
+            title=t_val.strip(),
             category=c.strip(),
             command_str=clean_cmd,
             description=d.strip(),
@@ -551,10 +590,10 @@ def prompt_add_edit_command(
 
 
 def show_help_modal(stdscr):
-    """Displays a scrollable help modal window."""
+    """Displays a help modal window."""
     while True:
         max_y, max_x = stdscr.getmaxyx()
-        box_h = min(max_y - 2, 24)
+        box_h = min(max_y - 2, 25)
         box_w = min(78, max_x - 4)
         box_y = max(1, (max_y - box_h) // 2)
         box_x = max(1, (max_x - box_w) // 2)
@@ -564,37 +603,38 @@ def show_help_modal(stdscr):
         win.keypad(True)
         win.erase()
 
-        draw_box(win, 0, 0, box_h, box_w, "Guida & Scorciatoie CMDHELPER", 3, is_modal=True)
+        draw_box(win, 0, 0, box_h, box_w, t("help_title"), 3, is_modal=True)
 
         help_lines = [
-            ("Scorciatoie di Navigazione:", curses.color_pair(3) | curses.A_BOLD),
-            ("  SU / GIU / k / j     : Scorrere tra i comandi o categorie", curses.A_NORMAL),
-            ("  TAB / SINISTRA / DES : Passare dal pannello Categorie al pannello Lista", curses.A_NORMAL),
-            ("  /  oppure  s        : Attivare la ricerca in tempo reale", curses.A_NORMAL),
-            ("  ESC                  : Annullare ricerca o chiudere i menu", curses.A_NORMAL),
+            (t("help_nav_section"), curses.color_pair(3) | curses.A_BOLD),
+            (t("help_nav_move"), curses.A_NORMAL),
+            (t("help_nav_tab"), curses.A_NORMAL),
+            (t("help_nav_search"), curses.A_NORMAL),
+            (t("help_nav_esc"), curses.A_NORMAL),
             ("", curses.A_NORMAL),
-            ("Azioni sui Comandi:", curses.color_pair(3) | curses.A_BOLD),
-            ("  INVIO / ENTER        : Apri dialogo parametri ed esegui il comando", curses.A_NORMAL),
-            ("  e                    : Modifica rapida della riga di comando prima dell'esecuzione", curses.A_NORMAL),
-            ("  a                    : Aggiungi comando (o nuova categoria dal pannello Categorie)", curses.A_NORMAL),
-            ("  m                    : Modifica comando (o rinomina categoria dal pannello Categorie)", curses.A_NORMAL),
-            ("  d / DELETE           : Elimina comando (o elimina categoria dal pannello Categorie)", curses.A_NORMAL),
-            ("  SPAZIO               : Riordina comando o categoria (SU/GIU, poi SPAZIO)", curses.A_NORMAL),
-            ("  c                    : Apri il file di configurazione JSON in nano", curses.A_NORMAL),
-            ("  ? / h                : Mostra questa schermata di aiuto", curses.A_NORMAL),
-            ("  q                    : Esci da CMDHELPER", curses.A_NORMAL),
+            (t("help_actions_section"), curses.color_pair(3) | curses.A_BOLD),
+            (t("help_act_enter"), curses.A_NORMAL),
+            (t("help_act_e"), curses.A_NORMAL),
+            (t("help_act_a"), curses.A_NORMAL),
+            (t("help_act_m"), curses.A_NORMAL),
+            (t("help_act_d"), curses.A_NORMAL),
+            (t("help_act_space"), curses.A_NORMAL),
+            (t("help_act_l"), curses.A_NORMAL),
+            (t("help_act_c"), curses.A_NORMAL),
+            (t("help_act_help"), curses.A_NORMAL),
+            (t("help_act_q"), curses.A_NORMAL),
             ("", curses.A_NORMAL),
-            ("Uso dei Segnaposto nei Comandi Personalizzati:", curses.color_pair(3) | curses.A_BOLD),
-            ("  Inserisci parametri tra graffe, ad esempio: rsync -avz {sorgente} {destinazione}", curses.A_NORMAL),
-            ("  Quando selezioni il comando, CMDHELPER ti chiederà i valori!", curses.A_NORMAL)
+            (t("help_ph_section"), curses.color_pair(3) | curses.A_BOLD),
+            (t("help_ph_1"), curses.A_NORMAL),
+            (t("help_ph_2"), curses.A_NORMAL),
         ]
 
         for idx, (line_text, attr) in enumerate(help_lines):
             if idx + 2 >= box_h - 2:
                 break
-            safe_addstr(win, idx + 2, 2, line_text[:box_w - 4], attr)
+            safe_addstr(win, idx + 2, 2, line_text, attr, box_w - 4)
 
-        safe_addstr(win, box_h - 2, 2, "Premere un tasto qualsiasi per tornare a CMDHELPER...", curses.color_pair(7), box_w - 4)
+        safe_addstr(win, box_h - 2, 2, t("help_footer"), curses.color_pair(7), box_w - 4)
         win.refresh()
 
         key = win.getch()
@@ -603,9 +643,9 @@ def show_help_modal(stdscr):
 
 
 class CmdHelperTUI:
-    def __init__(self, stdscr):
+    def __init__(self, stdscr, language: Optional[str] = None):
         self.stdscr = stdscr
-        self.db = CommandDatabase()
+        self.db = CommandDatabase(language=language) if language is not None else CommandDatabase()
 
         # UI State
         self.categories = self.db.get_categories()
@@ -624,7 +664,7 @@ class CmdHelperTUI:
         self._reorder_orig_categories: Optional[List[str]] = None
         self._reorder_orig_idx: int = 0
 
-        self.status_msg = "Premere INVIO per compilare ed eseguire il comando. Premi '?' per l'aiuto."
+        self.status_msg = t("status_welcome")
 
     def get_current_category(self) -> str:
         if 0 <= self.selected_cat_idx < len(self.categories):
@@ -634,6 +674,22 @@ class CmdHelperTUI:
     def get_filtered_commands(self) -> List[Dict[str, Any]]:
         cat = self.get_current_category()
         return self.db.filter(category=cat, query=self.query)
+
+    def handle_toggle_language(self) -> str:
+        """Toggles interface language between Italian and English and persists it."""
+        prev_cat = self.get_current_category()
+        was_all = is_all_commands_category(prev_cat)
+        new_lang = "en" if self.db.get_language() == "it" else "it"
+        self.db.set_language(new_lang, save=True)
+        self.categories = self.db.get_categories()
+        if was_all:
+            new_all = get_all_commands_label(new_lang)
+            if new_all in self.categories:
+                self.selected_cat_idx = self.categories.index(new_all)
+        elif prev_cat in self.categories:
+            self.selected_cat_idx = self.categories.index(prev_cat)
+        self.status_msg = t("status_lang_changed")
+        return new_lang
 
     def run(self):
         init_colors()
@@ -666,9 +722,11 @@ class CmdHelperTUI:
                 break
             elif key in (ord('?'), ord('h'), ord('H')):
                 show_help_modal(self.stdscr)
+            elif key in (ord('l'), ord('L')):
+                self.handle_toggle_language()
             elif key in (ord('/'), ord('s'), ord('S')):
                 self.search_mode = True
-                self.status_msg = "Modalità ricerca attiva. Digita per filtrare. [ESC] per uscire."
+                self.status_msg = t("status_search_active")
             elif key in (9, curses.KEY_LEFT, curses.KEY_RIGHT):  # TAB or Left/Right
                 self.active_panel = "categories" if self.active_panel == "commands" else "commands"
             elif key == curses.KEY_UP or key == ord('k'):
@@ -697,31 +755,36 @@ class CmdHelperTUI:
                     compiled_cmd = prompt_parameter_values(self.stdscr, cmd_data)
                     if compiled_cmd:
                         run_command_in_terminal(self.stdscr, compiled_cmd)
-                        self.status_msg = f"Eseguito: {compiled_cmd[:40]}"
+                        self.status_msg = t("status_executed", cmd=compiled_cmd[:40])
             elif key == ord(' '):  # Start reorder mode
                 self.start_reorder_mode(filtered_cmds)
             elif key in (ord('e'), ord('E')):  # Fast edit before execute
                 if filtered_cmds and 0 <= self.selected_cmd_idx < len(filtered_cmds):
                     cmd_data = filtered_cmds[self.selected_cmd_idx]
-                    raw = prompt_input(self.stdscr, "Modifica Rapida Comando", "Modifica il comando da eseguire:", cmd_data.get("command", ""))
+                    raw = prompt_input(
+                        self.stdscr,
+                        t("modal_fast_edit_title"),
+                        t("modal_fast_edit_prompt"),
+                        cmd_data.get("command", ""),
+                    )
                     if raw:
                         run_command_in_terminal(self.stdscr, raw)
-                        self.status_msg = f"Eseguito: {raw[:40]}"
+                        self.status_msg = t("status_executed", cmd=raw[:40])
             elif key in (ord('a'), ord('A')):  # Add category or custom command
                 if self.active_panel == "categories":
                     self.handle_add_category()
                 else:
                     curr_cat = self.get_current_category()
-                    default_cat = "Custom" if curr_cat == "Tutti i comandi" else curr_cat
+                    default_cat = "Custom" if is_all_commands_category(curr_cat) else curr_cat
                     if prompt_add_edit_command(self.stdscr, self.db, default_category=default_cat):
-                        self.status_msg = "Nuovo comando aggiunto con successo!"
+                        self.status_msg = t("status_cmd_added")
             elif key in (ord('m'), ord('M')):  # Rename category or edit existing command
                 if self.active_panel == "categories":
                     self.handle_rename_category()
                 elif filtered_cmds and 0 <= self.selected_cmd_idx < len(filtered_cmds):
                     cmd_data = filtered_cmds[self.selected_cmd_idx]
                     if prompt_add_edit_command(self.stdscr, self.db, existing_cmd=cmd_data):
-                        self.status_msg = "Comando aggiornato con successo!"
+                        self.status_msg = t("status_cmd_updated")
             elif key in (ord('d'), ord('D'), curses.KEY_DC):  # Delete category or command
                 if self.active_panel == "categories":
                     self.handle_delete_category()
@@ -729,13 +792,13 @@ class CmdHelperTUI:
                     cmd_data = filtered_cmds[self.selected_cmd_idx]
                     confirm = prompt_input(
                         self.stdscr,
-                        "Conferma Eliminazione",
-                        f"Eliminare '{cmd_data.get('title')}'? Digita 'si' per confermare:",
+                        t("modal_del_cmd_title"),
+                        t("modal_del_cmd_prompt", title=cmd_data.get("title", "")[:32]),
                         ""
                     )
                     if confirm and confirm.lower().strip() in ("si", "sì", "yes", "y"):
                         self.db.delete_command(cmd_data["id"])
-                        self.status_msg = "Comando eliminato."
+                        self.status_msg = t("status_cmd_deleted")
             elif key in (ord('c'), ord('C')):  # Open config file in nano
                 config_path = str(self.db.file_path)
                 curses.endwin()
@@ -748,44 +811,44 @@ class CmdHelperTUI:
                 self.db.load()
                 self.categories = self.db.get_categories()
                 self.selected_cmd_idx = 0
-                self.status_msg = f"File di configurazione riaperto: {config_path}"
+                self.status_msg = t("status_config_reloaded", path=config_path)
 
     def handle_add_category(self) -> bool:
         name = prompt_input(
             self.stdscr,
-            "Nuova Categoria",
-            "Nome della nuova categoria (es. Docker, Backup):",
+            t("modal_add_cat_title"),
+            t("modal_add_cat_prompt"),
             "",
         )
         if name is None:
             return False
         clean = name.strip()
         if not clean:
-            self.status_msg = "Nome categoria non valido."
+            self.status_msg = t("status_cat_invalid")
             return False
         if not self.db.add_category(clean):
-            self.status_msg = f"Esiste già una categoria chiamata '{clean}'."
+            self.status_msg = t("status_cat_exists", name=clean)
             return False
 
         self.categories = self.db.get_categories()
         if clean in self.categories:
             self.selected_cat_idx = self.categories.index(clean)
             self.selected_cmd_idx = 0
-        self.status_msg = f"Categoria '{clean}' creata con successo!"
+        self.status_msg = t("status_cat_created", name=clean)
         return True
 
     def handle_rename_category(self) -> bool:
         if not (0 <= self.selected_cat_idx < len(self.categories)):
             return False
         old_name = self.categories[self.selected_cat_idx]
-        if old_name in PROTECTED_CATEGORIES:
-            self.status_msg = f"La categoria '{old_name}' è di sistema e non può essere rinominata."
+        if is_protected_category(old_name):
+            self.status_msg = t("status_cat_protected_rename", name=old_name)
             return False
 
         new_name = prompt_input(
             self.stdscr,
-            "Rinomina Categoria",
-            f"Nuovo nome per '{old_name[:40]}':",
+            t("modal_rename_cat_title"),
+            t("modal_rename_cat_prompt", name=old_name[:40]),
             old_name,
         )
         if new_name is None:
@@ -794,42 +857,42 @@ class CmdHelperTUI:
         if not clean_new or clean_new == old_name:
             return False
         if not self.db.rename_category(old_name, clean_new):
-            self.status_msg = f"Impossibile rinominare: esiste già una categoria '{clean_new}'."
+            self.status_msg = t("status_cat_rename_exists", name=clean_new)
             return False
 
         self.categories = self.db.get_categories()
         if clean_new in self.categories:
             self.selected_cat_idx = self.categories.index(clean_new)
-        self.status_msg = f"Categoria rinominata in '{clean_new}'."
+        self.status_msg = t("status_cat_renamed", name=clean_new)
         return True
 
     def handle_delete_category(self) -> bool:
         if not (0 <= self.selected_cat_idx < len(self.categories)):
             return False
         cat_name = self.categories[self.selected_cat_idx]
-        if cat_name in PROTECTED_CATEGORIES:
-            self.status_msg = f"La categoria '{cat_name}' è di sistema e non può essere eliminata."
+        if is_protected_category(cat_name):
+            self.status_msg = t("status_cat_protected_delete", name=cat_name)
             return False
 
         cat_cmds = self.db.filter(category=cat_name)
         count = len(cat_cmds)
-        label_cmds = "1 comando" if count == 1 else f"{count} comandi"
+        label_cmds = t("count_one_cmd") if count == 1 else t("count_many_cmds", count=count)
         if count == 0:
             confirm = prompt_input(
                 self.stdscr,
-                f"Elimina Categoria: {cat_name[:35]}",
-                "Categoria vuota. Digita 'si' per confermare l'eliminazione:",
+                t("modal_del_cat_title", name=cat_name[:35]),
+                t("modal_del_cat_empty_prompt"),
                 "",
             )
             if not confirm or confirm.lower().strip() not in ("si", "sì", "yes", "y"):
-                self.status_msg = "Eliminazione categoria annullata."
+                self.status_msg = t("status_cat_del_cancelled")
                 return False
             delete_cmds = False
         else:
             confirm = prompt_input(
                 self.stdscr,
-                f"Elimina Categoria: {cat_name[:35]}",
-                f"{label_cmds}: digita 'sposta' (in Custom) o 'elimina' (tutto):",
+                t("modal_del_cat_title", name=cat_name[:35]),
+                t("modal_del_cat_nonempty_prompt", label_cmds=label_cmds),
                 "",
             )
             ans = (confirm or "").lower().strip()
@@ -838,7 +901,7 @@ class CmdHelperTUI:
             elif ans in ("elimina", "delete", "tutto", "all"):
                 delete_cmds = True
             else:
-                self.status_msg = "Eliminazione categoria annullata."
+                self.status_msg = t("status_cat_del_cancelled")
                 return False
 
         if not self.db.delete_category(cat_name, delete_commands=delete_cmds):
@@ -850,17 +913,17 @@ class CmdHelperTUI:
         self.selected_cmd_idx = 0
 
         if count == 0:
-            self.status_msg = f"Categoria '{cat_name}' eliminata."
+            self.status_msg = t("status_cat_deleted_empty", name=cat_name)
         elif delete_cmds:
-            self.status_msg = f"Categoria '{cat_name}' e {label_cmds} eliminati."
+            self.status_msg = t("status_cat_deleted_all", name=cat_name, label_cmds=label_cmds)
         else:
-            self.status_msg = f"Categoria '{cat_name}' eliminata ({label_cmds} spostati in Custom)."
+            self.status_msg = t("status_cat_deleted_moved", name=cat_name, label_cmds=label_cmds)
         return True
 
     def start_reorder_mode(self, filtered_cmds: List[Dict[str, Any]]) -> bool:
         if self.active_panel == "categories":
             if len(self.categories) < 2 or not (0 <= self.selected_cat_idx < len(self.categories)):
-                self.status_msg = "Servono almeno 2 categorie per riordinare."
+                self.status_msg = t("status_reorder_need_2_cats")
                 return False
 
             self.reorder_mode = True
@@ -869,14 +932,14 @@ class CmdHelperTUI:
             self._reorder_orig_categories = list(self.categories)
             self._reorder_orig_idx = self.selected_cat_idx
             cat_name = self.categories[self.selected_cat_idx]
-            self.status_msg = f"Riordino categoria '{cat_name[:28]}': SU/GIU per spostare, SPAZIO per fissare, ESC per annullare."
+            self.status_msg = t("status_reorder_cat_start", name=cat_name[:28])
             return True
 
         if self.query:
-            self.status_msg = "Rimuovi il filtro di ricerca prima di riordinare le voci."
+            self.status_msg = t("status_reorder_clear_search")
             return False
         if len(filtered_cmds) < 2 or not (0 <= self.selected_cmd_idx < len(filtered_cmds)):
-            self.status_msg = "Servono almeno 2 comandi nel gruppo per riordinare."
+            self.status_msg = t("status_reorder_need_2_cmds")
             return False
 
         self.reorder_mode = True
@@ -884,7 +947,7 @@ class CmdHelperTUI:
         self._reorder_backup_commands = list(self.db.commands)
         self._reorder_orig_idx = self.selected_cmd_idx
         title = filtered_cmds[self.selected_cmd_idx].get("title", "")
-        self.status_msg = f"Riordino '{title[:30]}': SU/GIU per spostare, SPAZIO per fissare, ESC per annullare."
+        self.status_msg = t("status_reorder_cmd_start", title=title[:30])
         return True
 
     def handle_reorder_input(self, key: int, filtered_cmds: List[Dict[str, Any]]) -> None:
@@ -895,11 +958,11 @@ class CmdHelperTUI:
                 self.reorder_target = None
                 if changed:
                     self.db.save()
-                    self.status_msg = "Nuovo ordine delle categorie salvato!"
+                    self.status_msg = t("status_reorder_cat_saved")
                 else:
                     if self._reorder_backup_category_order is not None:
                         self.db.category_order = self._reorder_backup_category_order
-                    self.status_msg = "Posizione confermata (nessuna modifica)."
+                    self.status_msg = t("status_reorder_unchanged")
                 self._reorder_backup_category_order = None
                 self._reorder_orig_categories = None
             elif key == 27:  # ESC -> cancel and restore original category order
@@ -911,7 +974,7 @@ class CmdHelperTUI:
                 self.reorder_target = None
                 self._reorder_backup_category_order = None
                 self._reorder_orig_categories = None
-                self.status_msg = "Riordino categorie annullato."
+                self.status_msg = t("status_reorder_cat_cancelled")
             elif key in (curses.KEY_UP, ord('k')):
                 if 0 < self.selected_cat_idx < len(self.categories):
                     cat_name = self.categories[self.selected_cat_idx]
@@ -933,9 +996,9 @@ class CmdHelperTUI:
             self._reorder_backup_commands = None
             if changed:
                 self.db.save()
-                self.status_msg = "Nuovo ordine dei comandi salvato!"
+                self.status_msg = t("status_reorder_cmd_saved")
             else:
-                self.status_msg = "Posizione confermata (nessuna modifica)."
+                self.status_msg = t("status_reorder_unchanged")
         elif key == 27:  # ESC -> cancel and restore original order
             if self._reorder_backup_commands is not None:
                 self.db.commands = self._reorder_backup_commands
@@ -943,7 +1006,7 @@ class CmdHelperTUI:
             self.reorder_mode = False
             self.reorder_target = None
             self._reorder_backup_commands = None
-            self.status_msg = "Riordino annullato."
+            self.status_msg = t("status_reorder_cmd_cancelled")
         elif key in (curses.KEY_UP, ord('k')):
             if filtered_cmds and 0 < self.selected_cmd_idx < len(filtered_cmds):
                 cmd_data = filtered_cmds[self.selected_cmd_idx]
@@ -970,12 +1033,12 @@ class CmdHelperTUI:
     def handle_search_input(self, key):
         if key == 27:  # ESC
             self.search_mode = False
-            self.status_msg = "Filtro di ricerca completato."
+            self.status_msg = t("status_search_done")
         elif key in (10, 13, curses.KEY_ENTER):
             self.search_mode = False
             self.active_panel = "commands"
             self.selected_cmd_idx = 0
-            self.status_msg = f"Filtro applicato: '{self.query}'"
+            self.status_msg = t("status_search_applied", query=self.query)
         elif key in (curses.KEY_BACKSPACE, 127, 8):
             if len(self.query) > 0:
                 self.query = self.query[:-1]
@@ -989,15 +1052,17 @@ class CmdHelperTUI:
         max_y, max_x = self.stdscr.getmaxyx()
 
         if max_y < 12 or max_x < 50:
-            safe_addstr(self.stdscr, 0, 0, "Ridimensionare il terminale (Minimo 50x12)", curses.color_pair(6))
+            safe_addstr(self.stdscr, 0, 0, t("tui_terminal_small"), curses.color_pair(6))
             self.stdscr.refresh()
             return
 
         # 1. Header Bar (Row 0)
-        header_text = f" CMDHELPER v1.0 - Helper Comandi Shell "
-        search_status = f" [Cerca: '{self.query}']" if self.query else " [Premi '/' per cercare]"
+        lang_code = self.db.get_language().upper()
+        header_text = t("tui_header_title", version=__version__, lang=lang_code)
+        search_prefix = t("tui_search_active_prefix")
+        search_status = t("tui_search_query", query=self.query) if self.query else t("tui_search_prompt")
         if self.search_mode:
-            search_status = f" [RICERCA: {self.query}_]"
+            search_status = f"{search_prefix}{self.query}_]"
 
         safe_addstr(self.stdscr, 0, 0, " " * max_x, curses.color_pair(1) | curses.A_REVERSE)
         safe_addstr(self.stdscr, 0, 1, header_text, curses.color_pair(1) | curses.A_REVERSE | curses.A_BOLD)
@@ -1020,12 +1085,16 @@ class CmdHelperTUI:
         is_cmd_reorder = self.reorder_mode and self.reorder_target == "commands"
         cat_active_color = 3 if is_cat_reorder else (1 if self.active_panel == "categories" else 8)
         cmd_active_color = 3 if is_cmd_reorder else (1 if self.active_panel == "commands" else 8)
-        cat_box_title = "Categorie [RIORDINO]" if is_cat_reorder else "Categorie"
-        cmd_box_title = f"Comandi ({len(filtered_cmds)}) [RIORDINO]" if is_cmd_reorder else f"Comandi ({len(filtered_cmds)})"
+        cat_box_title = t("tui_panel_categories_reorder") if is_cat_reorder else t("tui_panel_categories")
+        cmd_box_title = (
+            t("tui_panel_commands_reorder", count=len(filtered_cmds))
+            if is_cmd_reorder
+            else t("tui_panel_commands", count=len(filtered_cmds))
+        )
 
         draw_box(self.stdscr, main_y, 0, cat_h, left_w, cat_box_title, cat_active_color)
         draw_box(self.stdscr, main_y + cat_h, 0, cmd_h, left_w, cmd_box_title, cmd_active_color)
-        draw_box(self.stdscr, main_y, left_w, main_h, right_w, "Dettaglio Comando", 8)
+        draw_box(self.stdscr, main_y, left_w, main_h, right_w, t("tui_panel_detail"), 8)
 
         # Render Category List
         cat_start_y = main_y + 1
@@ -1079,7 +1148,7 @@ class CmdHelperTUI:
             else:
                 attr = curses.A_NORMAL
                 prefix = "  "
-            title = cmd_item.get("title", "Senza Titolo")
+            title = cmd_item.get("title", t("tui_untitled"))
             safe_addstr(self.stdscr, line_y, 2, f"{prefix}{title}", attr, left_w - 4)
 
         # Render Right Detail View
@@ -1090,20 +1159,22 @@ class CmdHelperTUI:
             max_rw = right_w - 4
 
             # Title & Category
-            safe_addstr(self.stdscr, ry, rx, "Titolo: ", curses.color_pair(3) | curses.A_BOLD)
-            safe_addstr(self.stdscr, ry, rx + 8, curr_cmd.get("title", ""), curses.A_BOLD, max_rw - 8)
+            title_lbl = t("tui_detail_title")
+            safe_addstr(self.stdscr, ry, rx, title_lbl, curses.color_pair(3) | curses.A_BOLD)
+            safe_addstr(self.stdscr, ry, rx + len(title_lbl), curr_cmd.get("title", ""), curses.A_BOLD, max(1, max_rw - len(title_lbl)))
 
-            safe_addstr(self.stdscr, ry + 1, rx, "Categoria: ", curses.color_pair(3) | curses.A_BOLD)
-            safe_addstr(self.stdscr, ry + 1, rx + 11, curr_cmd.get("category", ""), curses.A_NORMAL, max_rw - 11)
+            cat_lbl = t("tui_detail_category")
+            safe_addstr(self.stdscr, ry + 1, rx, cat_lbl, curses.color_pair(3) | curses.A_BOLD)
+            safe_addstr(self.stdscr, ry + 1, rx + len(cat_lbl), curr_cmd.get("category", ""), curses.A_NORMAL, max(1, max_rw - len(cat_lbl)))
 
             # Command Box / String
-            safe_addstr(self.stdscr, ry + 3, rx, "Sintassi Comando:", curses.color_pair(1) | curses.A_BOLD)
+            safe_addstr(self.stdscr, ry + 3, rx, t("tui_detail_syntax"), curses.color_pair(1) | curses.A_BOLD)
             cmd_str = curr_cmd.get("command", "")
             safe_addstr(self.stdscr, ry + 4, rx + 1, f"$ {cmd_str}", curses.color_pair(4) | curses.A_BOLD, max_rw - 1)
 
             # Description
-            safe_addstr(self.stdscr, ry + 6, rx, "Descrizione:", curses.color_pair(3) | curses.A_BOLD)
-            desc_text = curr_cmd.get("description", "Nessuna descrizione fornita.")
+            safe_addstr(self.stdscr, ry + 6, rx, t("tui_detail_desc"), curses.color_pair(3) | curses.A_BOLD)
+            desc_text = curr_cmd.get("description") or t("tui_detail_no_desc")
             # Wrap description across lines if long
             desc_lines = []
             words = desc_text.split()
@@ -1124,40 +1195,40 @@ class CmdHelperTUI:
             placeholders = extract_placeholders(cmd_str)
 
             p_start_y = ry + 12
-            safe_addstr(self.stdscr, p_start_y, rx, "Parametri Segnaposto:", curses.color_pair(3) | curses.A_BOLD)
+            safe_addstr(self.stdscr, p_start_y, rx, t("tui_detail_params"), curses.color_pair(3) | curses.A_BOLD)
 
             if not placeholders:
-                safe_addstr(self.stdscr, p_start_y + 1, rx + 2, "(Nessun parametro richiesto)", curses.A_DIM)
+                safe_addstr(self.stdscr, p_start_y + 1, rx + 2, t("tui_detail_no_params"), curses.A_DIM)
             else:
                 params_dict = {p.get("name"): p for p in params}
                 for p_i, p_name in enumerate(placeholders[:5]):
                     p_info = params_dict.get(p_name, {})
                     p_default = p_info.get("default", "")
                     p_desc = p_info.get("description", "")
-                    p_line = f"• {{{p_name}}}: {p_desc} (def: '{p_default}')"
+                    p_line = t("tui_detail_param_line", name=p_name, desc=p_desc, default=p_default)
                     safe_addstr(self.stdscr, p_start_y + 1 + p_i, rx + 2, p_line, curses.color_pair(1), max_rw - 2)
 
             # Tags at bottom of detail panel
             tags = curr_cmd.get("tags", [])
             if tags:
-                tags_str = "Tag: " + ", ".join(tags)
+                tags_str = t("tui_detail_tags", tags=", ".join(tags))
                 safe_addstr(self.stdscr, main_y + main_h - 2, rx, tags_str, curses.color_pair(7), max_rw)
         else:
             rx = left_w + 2
             ry = main_y + 2
-            safe_addstr(self.stdscr, ry, rx, "Nessun comando trovato.", curses.color_pair(6))
+            safe_addstr(self.stdscr, ry, rx, t("tui_no_commands"), curses.color_pair(6))
 
         # Bottom Bar: Shortcuts & Status
         footer_y = max_y - 2
         safe_addstr(self.stdscr, footer_y, 0, " " * max_x, curses.color_pair(5))
         if is_cat_reorder:
-            shortcuts = "[SU/GIU] Sposta categoria   [SPAZIO] Fissa posizione   [ESC] Annulla"
+            shortcuts = t("tui_footer_reorder_cat")
         elif is_cmd_reorder:
-            shortcuts = "[SU/GIU] Sposta voce   [SPAZIO] Fissa posizione   [ESC] Annulla riordino"
+            shortcuts = t("tui_footer_reorder_cmd")
         elif self.active_panel == "categories":
-            shortcuts = "[A] Nuova Cat.  [M] Rinomina Cat.  [D] Elimina Cat.  [SPAZIO] Riordina  [TAB] Comandi  [?] Guida  [Q] Esci"
+            shortcuts = t("tui_footer_categories")
         else:
-            shortcuts = "[ENTER] Esegui  [E] Mod.Rapida  [A] Nuovo  [M] Modifica  [D] Elimina  [SPAZIO] Riordina  [C] Config  [?] Guida  [Q] Esci"
+            shortcuts = t("tui_footer_commands")
         safe_addstr(self.stdscr, footer_y, 1, shortcuts[:max_x - 2], curses.color_pair(5) | curses.A_BOLD)
 
         # Status line (Last row)
@@ -1169,7 +1240,7 @@ class CmdHelperTUI:
                 curses.curs_set(1)
             except curses.error:
                 pass
-            cursor_col = (max_x - len(search_status) - 2) + len(" [RICERCA: ") + len(self.query)
+            cursor_col = (max_x - len(search_status) - 2) + len(search_prefix) + len(self.query)
             if 0 <= cursor_col < max_x:
                 self.stdscr.move(0, cursor_col)
         else:
@@ -1181,8 +1252,8 @@ class CmdHelperTUI:
         self.stdscr.refresh()
 
 
-def launch_tui():
+def launch_tui(language: Optional[str] = None):
     try:
-        curses.wrapper(lambda stdscr: CmdHelperTUI(stdscr).run())
+        curses.wrapper(lambda stdscr: CmdHelperTUI(stdscr, language=language).run())
     except KeyboardInterrupt:
         pass

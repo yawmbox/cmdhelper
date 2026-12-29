@@ -9,7 +9,37 @@ import re
 import uuid
 from pathlib import Path
 from typing import List, Dict, Any, Optional
-from .default_commands import DEFAULT_COMMANDS
+from .default_commands import get_default_commands
+from .i18n import (
+    ALL_COMMANDS_ALIASES,
+    detect_system_language,
+    get_all_commands_label,
+    is_all_commands_category,
+    is_protected_category,
+    normalize_language,
+    set_language as set_runtime_language,
+    t_lang,
+)
+
+
+def peek_saved_language(file_path: Optional[Path] = None) -> Optional[str]:
+    """Reads saved language preference from commands.json without creating directories or files."""
+    if file_path is not None:
+        path = file_path
+    else:
+        config_home = os.environ.get("XDG_CONFIG_HOME")
+        base_dir = Path(config_home) / "cmdhelper" if config_home else Path.home() / ".config" / "cmdhelper"
+        path = base_dir / "commands.json"
+    try:
+        if not path.exists():
+            return None
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return normalize_language(data.get("language"))
+    except Exception:
+        pass
+    return None
 
 
 def get_config_dir() -> Path:
@@ -42,23 +72,44 @@ def extract_placeholders(command_str: str) -> List[str]:
     return result
 
 
-PROTECTED_CATEGORIES = ("Custom", "Tutti i comandi")
+PROTECTED_CATEGORIES = ("Custom",) + tuple(sorted(ALL_COMMANDS_ALIASES))
 
 
 class CommandDatabase:
-    def __init__(self, file_path: Optional[Path] = None):
+    def __init__(self, file_path: Optional[Path] = None, language: Optional[str] = None):
         self.file_path = file_path or get_commands_file_path()
         self.commands: List[Dict[str, Any]] = []
         self.category_order: List[str] = []
         self.custom_categories: List[str] = []
+        self.language: Optional[str] = None
+        self._lang_override: Optional[str] = normalize_language(language)
         self.load()
 
+    def get_language(self) -> str:
+        """Returns effective language ('it' or 'en'): CLI override > saved > system locale."""
+        return self._lang_override or self.language or detect_system_language()
+
+    def set_language(self, lang: str, save: bool = True) -> bool:
+        """Sets and optionally persists the interface language ('it' or 'en')."""
+        norm = normalize_language(lang)
+        if not norm:
+            return False
+        self.language = norm
+        self._lang_override = None
+        set_runtime_language(norm)
+        if save:
+            self.save()
+        return True
+
     def load(self) -> None:
-        """Loads commands, custom categories, and optional category order from JSON."""
+        """Loads commands, custom categories, language preference, and optional category order from JSON."""
         if not self.file_path.exists():
-            self.commands = list(DEFAULT_COMMANDS)
+            effective_lang = self.get_language()
+            self.commands = get_default_commands(effective_lang)
             self.category_order = []
             self.custom_categories = []
+            self.language = None
+            set_runtime_language(effective_lang)
             self.save()
             return
 
@@ -67,6 +118,7 @@ class CommandDatabase:
                 data = json.load(f)
                 if isinstance(data, dict) and "commands" in data:
                     self.commands = data["commands"]
+                    self.language = normalize_language(data.get("language"))
                     raw_order = data.get("category_order", [])
                     self.category_order = [
                         cat.strip() for cat in raw_order
@@ -75,29 +127,36 @@ class CommandDatabase:
                     raw_custom = data.get("custom_categories", [])
                     self.custom_categories = [
                         cat.strip() for cat in raw_custom
-                        if isinstance(cat, str) and cat.strip() and cat.strip() not in PROTECTED_CATEGORIES
+                        if isinstance(cat, str) and cat.strip() and not is_protected_category(cat.strip())
                     ] if isinstance(raw_custom, list) else []
                 elif isinstance(data, list):
                     self.commands = data
+                    self.language = None
                     self.category_order = []
                     self.custom_categories = []
                 else:
-                    self.commands = list(DEFAULT_COMMANDS)
+                    self.language = None
+                    self.commands = get_default_commands(self.get_language())
                     self.category_order = []
                     self.custom_categories = []
         except Exception:
             # Fallback to default commands if corrupt
-            self.commands = list(DEFAULT_COMMANDS)
+            self.language = None
+            self.commands = get_default_commands(self.get_language())
             self.category_order = []
             self.custom_categories = []
             self.save()
 
+        set_runtime_language(self.get_language())
+
     def save(self) -> None:
-        """Saves current command list and optional category metadata to JSON file."""
+        """Saves current command list and optional metadata to JSON file."""
         data: Dict[str, Any] = {
             "version": 1,
             "commands": self.commands
         }
+        if self.language:
+            data["language"] = self.language
         if self.category_order:
             data["category_order"] = self.category_order
         if self.custom_categories:
@@ -109,24 +168,26 @@ class CommandDatabase:
 
     def get_categories(self) -> List[str]:
         """Returns ordered list of distinct category names, honoring any custom category_order."""
-        present = set(PROTECTED_CATEGORIES)
+        all_label = get_all_commands_label(self.get_language())
+        present = {"Custom", all_label}
         for cat in self.custom_categories:
             clean = cat.strip()
-            if clean:
+            if clean and not is_all_commands_category(clean):
                 present.add(clean)
         for cmd in self.commands:
             cat = cmd.get("category", "Generale").strip()
-            if cat:
+            if cat and not is_all_commands_category(cat):
                 present.add(cat)
 
         ordered: List[str] = []
         seen = set()
         for cat in self.category_order:
-            if cat in present and cat not in seen:
-                ordered.append(cat)
-                seen.add(cat)
+            mapped = all_label if is_all_commands_category(cat) else cat
+            if mapped in present and mapped not in seen:
+                ordered.append(mapped)
+                seen.add(mapped)
 
-        for default_cat in PROTECTED_CATEGORIES:
+        for default_cat in ("Custom", all_label):
             if default_cat in present and default_cat not in seen:
                 ordered.append(default_cat)
                 seen.add(default_cat)
@@ -140,7 +201,7 @@ class CommandDatabase:
         """
         results = list(self.commands)
 
-        if category and category != "Tutti i comandi":
+        if category and not is_all_commands_category(category):
             results = [c for c in results if c.get("category", "Generale").strip() == category]
 
         if query:
@@ -172,20 +233,27 @@ class CommandDatabase:
         cmd_id = f"custom_{uuid.uuid4().hex[:8]}"
 
         # Auto-extract params if not explicitly provided
+        lang = self.get_language()
         placeholders = extract_placeholders(command_str)
         if params is None:
-            params = [{"name": p, "default": "", "description": f"Valore per {p}"} for p in placeholders]
+            params = [
+                {"name": p, "default": "", "description": t_lang(lang, "param_default_desc", name=p)}
+                for p in placeholders
+            ]
         else:
             # Sync params with placeholders
             existing_names = {p["name"]: p for p in params}
             params = [
-                existing_names.get(p, {"name": p, "default": "", "description": f"Valore per {p}"})
+                existing_names.get(
+                    p,
+                    {"name": p, "default": "", "description": t_lang(lang, "param_default_desc", name=p)},
+                )
                 for p in placeholders
             ]
 
         new_cmd = {
             "id": cmd_id,
-            "title": title.strip() or "Comando personalizzato",
+            "title": title.strip() or t_lang(lang, "default_custom_title"),
             "category": category.strip() or "Custom",
             "command": command_str.strip(),
             "description": description.strip(),
@@ -202,10 +270,14 @@ class CommandDatabase:
             if cmd.get("id") == cmd_id:
                 # Update params if command string changed
                 if "command" in updated_data:
+                    lang = self.get_language()
                     placeholders = extract_placeholders(updated_data["command"])
                     existing_params = {p["name"]: p for p in updated_data.get("params", cmd.get("params", []))}
                     updated_data["params"] = [
-                        existing_params.get(p, {"name": p, "default": "", "description": f"Valore per {p}"})
+                        existing_params.get(
+                            p,
+                            {"name": p, "default": "", "description": t_lang(lang, "param_default_desc", name=p)},
+                        )
                         for p in placeholders
                     ]
                 cmd.update(updated_data)
@@ -240,7 +312,7 @@ class CommandDatabase:
         if direction == 0:
             return False
 
-        if category and category != "Tutti i comandi":
+        if category and not is_all_commands_category(category):
             scoped_indices = [
                 i for i, c in enumerate(self.commands)
                 if c.get("category", "Generale").strip() == category
@@ -305,7 +377,7 @@ class CommandDatabase:
         Returns True if created, False if invalid or already existing (case-insensitive).
         """
         clean = name.strip()
-        if not clean:
+        if not clean or is_protected_category(clean):
             return False
 
         existing_lower = {c.lower() for c in self.get_categories()}
@@ -324,11 +396,11 @@ class CommandDatabase:
         as well as custom_categories and category_order.
         Returns True if renamed, False otherwise.
         """
-        if old_name in PROTECTED_CATEGORIES:
+        if is_protected_category(old_name):
             return False
 
         clean_new = new_name.strip()
-        if not clean_new or clean_new == old_name:
+        if not clean_new or clean_new == old_name or is_protected_category(clean_new):
             return False
 
         categories = self.get_categories()
@@ -371,7 +443,7 @@ class CommandDatabase:
         If delete_commands is True, commands in the category are permanently removed.
         Returns True if deleted, False otherwise.
         """
-        if name in PROTECTED_CATEGORIES:
+        if is_protected_category(name):
             return False
 
         if name not in self.get_categories():

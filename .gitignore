@@ -1,1 +1,12 @@
 CMDHELPER.code-workspace
+.agents/
+MEMORY.md
+command_ovh.json
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.zip
+*.tar.gz
+docs/
+tests/

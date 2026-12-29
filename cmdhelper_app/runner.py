@@ -7,6 +7,7 @@ import os
 import sys
 import subprocess
 import curses
+from .i18n import t
 
 
 def run_command_in_terminal(stdscr, command_str: str) -> int:
@@ -22,7 +23,7 @@ def run_command_in_terminal(stdscr, command_str: str) -> int:
 
     border = "=" * 70
     print(f"\033[1;34m{border}\033[0m")
-    print(f"\033[1;32m[CMDHELPER] Esecuzione comando shell:\033[0m")
+    print(f"\033[1;32m{t('runner_exec_header')}\033[0m")
     print(f"\033[1;33m  $ {command_str}\033[0m")
     print(f"\033[1;34m{border}\033[0m\n")
 
@@ -33,19 +34,19 @@ def run_command_in_terminal(stdscr, command_str: str) -> int:
         res = subprocess.run(command_str, shell=True, executable=shell)
         returncode = res.returncode
     except KeyboardInterrupt:
-        print("\n\033[1;31mEsecuzione interrotta dall'utente (Ctrl+C).\033[0m")
+        print(f"\n\033[1;31m{t('runner_interrupted')}\033[0m")
     except Exception as e:
-        print(f"\n\033[1;31mErrore durante l'esecuzione: {e}\033[0m")
+        print(f"\n\033[1;31m{t('runner_error', error=e)}\033[0m")
 
     print(f"\n\033[1;34m{border}\033[0m")
     if returncode == 0:
-        print(f"\033[1;32mComando completato con successo (Codice di uscita: 0).\033[0m")
+        print(f"\033[1;32m{t('runner_ok')}\033[0m")
     elif returncode > 0:
-        print(f"\033[1;31mComando terminato con codice di errore: {returncode}.\033[0m")
+        print(f"\033[1;31m{t('runner_fail', code=returncode)}\033[0m")
     print(f"\033[1;34m{border}\033[0m")
 
     try:
-        input("\n\033[1;36mPremere INVIO per tornare a CMDHELPER...\033[0m")
+        input(f"\n\033[1;36m{t('runner_press_enter')}\033[0m")
     except (KeyboardInterrupt, EOFError):
         pass
 

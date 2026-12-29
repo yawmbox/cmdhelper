@@ -5,19 +5,38 @@ CMDHELPER - Interactive CLI/TUI Command Helper for MX-Linux / SSH
 
 import sys
 import argparse
-from cmdhelper_app.db import CommandDatabase, get_commands_file_path
+from typing import List, Optional
+from cmdhelper_app import __version__
+from cmdhelper_app.db import CommandDatabase, get_commands_file_path, peek_saved_language
+from cmdhelper_app.i18n import (
+    SUPPORTED_LANGUAGES,
+    is_all_commands_category,
+    normalize_language,
+    set_language,
+    t,
+)
 from cmdhelper_app.tui import launch_tui
+
+
+def _extract_cli_lang(argv: List[str]) -> Optional[str]:
+    for i, arg in enumerate(argv):
+        if arg == "--lang" and i + 1 < len(argv):
+            return normalize_language(argv[i + 1])
+        if arg.startswith("--lang="):
+            return normalize_language(arg.split("=", 1)[1])
+    return None
 
 
 def cli_list(db: CommandDatabase):
     commands = db.commands
-    print(f"\n\033[1;36mCMDHELPER - Elenco Comandi Salvati ({len(commands)} comandi in {get_commands_file_path()})\033[0m\n")
+    header = t("cli_list_header", count=len(commands), path=get_commands_file_path())
+    print(f"\n\033[1;36m{header}\033[0m\n")
 
     categories = db.get_categories()
     for cat in categories:
-        if cat == "Tutti i comandi":
+        if is_all_commands_category(cat):
             continue
-        cat_cmds = [c for c in commands if c.get("category") == cat]
+        cat_cmds = [c for c in commands if c.get("category", "Generale").strip() == cat]
         if not cat_cmds:
             continue
         print(f"\033[1;33m--- {cat} ({len(cat_cmds)}) ---\033[0m")
@@ -31,9 +50,10 @@ def cli_list(db: CommandDatabase):
 
 def cli_search(db: CommandDatabase, query: str):
     results = db.filter(query=query)
-    print(f"\n\033[1;36mRisultati di ricerca per: '{query}' ({len(results)} trovati)\033[0m\n")
+    header = t("cli_search_header", query=query, count=len(results))
+    print(f"\n\033[1;36m{header}\033[0m\n")
     if not results:
-        print("  Nessun comando corrispondente trovato.")
+        print(t("cli_search_empty"))
         return
 
     for cmd in results:
@@ -50,48 +70,79 @@ def cli_add(db: CommandDatabase, args):
         category=args.category or "Custom",
         command_str=args.command,
         description=args.description or "",
-        tags=[t.strip() for t in args.tags.split(",")] if args.tags else []
+        tags=[t_item.strip() for t_item in args.tags.split(",")] if args.tags else []
     )
-    print(f"\033[1;32mComando aggiunto con successo!\033[0m")
-    print(f"  Titolo:    {new_cmd['title']}")
-    print(f"  Categoria: {new_cmd['category']}")
-    print(f"  Comando:   {new_cmd['command']}")
+    print(f"\033[1;32m{t('cli_add_success')}\033[0m")
+    print(t("cli_add_label_title", value=new_cmd["title"]))
+    print(t("cli_add_label_cat", value=new_cmd["category"]))
+    print(t("cli_add_label_cmd", value=new_cmd["command"]))
 
 
 def main():
+    # Pre-detect language before building argparse so --help is localized too
+    cli_lang = _extract_cli_lang(sys.argv[1:])
+    if cli_lang:
+        set_language(cli_lang)
+    else:
+        saved_lang = peek_saved_language()
+        set_language(saved_lang)
+
     parser = argparse.ArgumentParser(
         prog="cmdhelper",
-        description="CMDHELPER: Assistente interattivo per la memoria dei comandi shell su MX-Linux / SSH."
+        description=t("cli_desc")
     )
-    subparsers = parser.add_subparsers(dest="subcommand", help="Sotto-comandi disponibili")
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version=f"%(prog)s v{__version__}"
+    )
+    parser.add_argument(
+        "--lang",
+        choices=SUPPORTED_LANGUAGES,
+        default=None,
+        help=t("cli_lang_help")
+    )
+
+    lang_subparser = argparse.ArgumentParser(add_help=False)
+    lang_subparser.add_argument(
+        "--lang",
+        choices=SUPPORTED_LANGUAGES,
+        default=argparse.SUPPRESS,
+        help=t("cli_lang_help")
+    )
+
+    subparsers = parser.add_subparsers(dest="subcommand", help=t("cli_subcommands_help"))
 
     # Search subcommand
-    search_parser = subparsers.add_parser("search", help="Cerca comandi da riga di comando")
-    search_parser.add_argument("query", help="Termine di ricerca")
+    search_parser = subparsers.add_parser("search", parents=[lang_subparser], help=t("cli_search_help"))
+    search_parser.add_argument("query", help=t("cli_search_query_help"))
 
     # List subcommand
-    subparsers.add_parser("list", help="Elenca tutti i comandi salvati divisi per categoria")
+    subparsers.add_parser("list", parents=[lang_subparser], help=t("cli_list_help"))
 
     # Add subcommand
-    add_parser = subparsers.add_parser("add", help="Aggiungi un nuovo comando personalizzato")
-    add_parser.add_argument("-t", "--title", required=True, help="Titolo del comando")
-    add_parser.add_argument("-c", "--command", required=True, help="Sintassi del comando shell (usa {param} per segnaposto)")
-    add_parser.add_argument("-cat", "--category", default="Custom", help="Categoria del comando")
-    add_parser.add_argument("-d", "--description", default="", help="Descrizione opzionale")
-    add_parser.add_argument("--tags", default="", help="Tag separati da virgola")
+    add_parser = subparsers.add_parser("add", parents=[lang_subparser], help=t("cli_add_help"))
+    add_parser.add_argument("-t", "--title", required=True, help=t("cli_add_title_help"))
+    add_parser.add_argument("-c", "--command", required=True, help=t("cli_add_cmd_help"))
+    add_parser.add_argument("-cat", "--category", default="Custom", help=t("cli_add_cat_help"))
+    add_parser.add_argument("-d", "--description", default="", help=t("cli_add_desc_help"))
+    add_parser.add_argument("--tags", default="", help=t("cli_add_tags_help"))
 
     args = parser.parse_args()
-    db = CommandDatabase()
+    selected_lang = getattr(args, "lang", None)
 
-    if args.subcommand == "search":
-        cli_search(db, args.query)
-    elif args.subcommand == "list":
-        cli_list(db)
-    elif args.subcommand == "add":
-        cli_add(db, args)
+    if args.subcommand in ("search", "list", "add"):
+        db = CommandDatabase(language=selected_lang)
+        if args.subcommand == "search":
+            cli_search(db, args.query)
+        elif args.subcommand == "list":
+            cli_list(db)
+        elif args.subcommand == "add":
+            cli_add(db, args)
     else:
         # Launch TUI by default
-        launch_tui()
+        launch_tui(language=selected_lang)
 
 
 if __name__ == "__main__":
