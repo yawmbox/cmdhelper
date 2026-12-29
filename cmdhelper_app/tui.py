@@ -13,9 +13,12 @@ from typing import List, Dict, Any, Optional, Tuple
 from . import __version__
 from .db import CommandDatabase, extract_placeholders
 from .i18n import (
+    LANGUAGE_NAMES,
+    SUPPORTED_LANGUAGES,
     get_all_commands_label,
     is_all_commands_category,
     is_protected_category,
+    localize_param_description,
     t,
 )
 from .runner import run_command_in_terminal
@@ -250,7 +253,7 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
     if len(placeholders) == 1:
         p_curr = placeholders[0]
         p_meta = params_info.get(p_curr, {})
-        p_desc = p_meta.get("description") or t("param_label_braces", name=p_curr)
+        p_desc = localize_param_description(p_curr, p_meta.get("description"))
         new_val = prompt_input(stdscr, t("modal_param_single_title", name=p_curr), p_desc, values[p_curr])
         if new_val is None:
             return None
@@ -294,7 +297,7 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
                 break
 
             p_meta = params_info.get(p_name, {})
-            p_desc = p_meta.get("description") or t("param_label_fallback", name=p_name)
+            p_desc = localize_param_description(p_name, p_meta.get("description"))
             is_active = (i == current_idx)
 
             field_attr = curses.color_pair(2) if is_active else curses.A_NORMAL
@@ -345,7 +348,7 @@ def prompt_parameter_values(stdscr, cmd_data: Dict[str, Any]) -> Optional[str]:
         elif key in (10, 13, curses.KEY_ENTER):  # ENTER on field -> edit
             p_curr = placeholders[current_idx]
             p_meta = params_info.get(p_curr, {})
-            p_desc = p_meta.get("description") or t("param_label_fallback", name=p_curr)
+            p_desc = localize_param_description(p_curr, p_meta.get("description"))
 
             new_val = prompt_input(stdscr, t("modal_param_single_title", name=p_curr), p_desc, values[p_curr])
             if new_val is not None:
@@ -397,7 +400,7 @@ def prompt_configure_params(
         params.append({
             "name": p_name,
             "default": meta.get("default", ""),
-            "description": meta.get("description") or t("param_default_desc", name=p_name),
+            "description": localize_param_description(p_name, meta.get("description")),
         })
 
     current_idx = 0
@@ -589,6 +592,68 @@ def prompt_add_edit_command(
     return True
 
 
+def prompt_select_language(stdscr, current_lang: str) -> Optional[str]:
+    """
+    Displays a modal picker to choose the interface language from SUPPORTED_LANGUAGES.
+    Returns the chosen language code, or None if cancelled.
+    """
+    try:
+        current_idx = SUPPORTED_LANGUAGES.index(current_lang)
+    except ValueError:
+        current_idx = 0
+    scroll_offset = 0
+
+    while True:
+        max_y, max_x = stdscr.getmaxyx()
+        box_h = min(max_y - 2, len(SUPPORTED_LANGUAGES) + 6)
+        box_w = min(56, max_x - 4)
+        box_y = max(1, (max_y - box_h) // 2)
+        box_x = max(1, (max_x - box_w) // 2)
+
+        stdscr.touchwin()
+        draw_modal_shadow(stdscr, box_y, box_x, box_h, box_w)
+
+        win = curses.newwin(box_h, box_w, box_y, box_x)
+        win.keypad(True)
+        win.erase()
+
+        draw_box(win, 0, 0, box_h, box_w, t("modal_lang_title"), 3, is_modal=True)
+        safe_addstr(win, 1, 2, t("modal_lang_prompt"), curses.color_pair(3), box_w - 4)
+
+        start_y = 3
+        max_visible = max(1, box_h - 5)
+        if current_idx < scroll_offset:
+            scroll_offset = current_idx
+        elif current_idx >= scroll_offset + max_visible:
+            scroll_offset = current_idx - max_visible + 1
+
+        for visible_i in range(max_visible):
+            idx = scroll_offset + visible_i
+            if idx >= len(SUPPORTED_LANGUAGES):
+                break
+            code = SUPPORTED_LANGUAGES[idx]
+            name = LANGUAGE_NAMES.get(code, code.upper())
+            is_selected = (idx == current_idx)
+            active_mark = " *" if code == current_lang else ""
+            prefix = "> " if is_selected else "  "
+            attr = curses.color_pair(2) if is_selected else curses.A_NORMAL
+            line = f"{prefix}[{code.upper()}] {name}{active_mark}"
+            safe_addstr(win, start_y + visible_i, 2, line.ljust(max(1, box_w - 4)), attr, box_w - 4)
+
+        safe_addstr(win, box_h - 2, 2, t("modal_lang_hint"), curses.color_pair(7), box_w - 4)
+        win.refresh()
+
+        key = win.getch()
+        if key in (27,):  # ESC
+            return None
+        elif key in (curses.KEY_UP, ord('k')):
+            current_idx = (current_idx - 1) % len(SUPPORTED_LANGUAGES)
+        elif key in (curses.KEY_DOWN, ord('j'), 9):
+            current_idx = (current_idx + 1) % len(SUPPORTED_LANGUAGES)
+        elif key in (10, 13, curses.KEY_ENTER):
+            return SUPPORTED_LANGUAGES[current_idx]
+
+
 def show_help_modal(stdscr):
     """Displays a help modal window."""
     while True:
@@ -676,11 +741,10 @@ class CmdHelperTUI:
         cat = self.get_current_category()
         return self.db.filter(category=cat, query=self.query)
 
-    def handle_toggle_language(self) -> str:
-        """Toggles interface language between Italian and English and persists it."""
+    def _apply_language(self, new_lang: str) -> str:
+        """Applies and persists new_lang while keeping the active category selection intact."""
         prev_cat = self.get_current_category()
         was_all = is_all_commands_category(prev_cat)
-        new_lang = "en" if self.db.get_language() == "it" else "it"
         self.db.set_language(new_lang, save=True)
         self.categories = self.db.get_categories()
         if was_all:
@@ -691,6 +755,24 @@ class CmdHelperTUI:
             self.selected_cat_idx = self.categories.index(prev_cat)
         self.status_msg = t("status_lang_changed")
         return new_lang
+
+    def handle_select_language(self) -> Optional[str]:
+        """Opens the language picker modal and applies the selected language."""
+        current = self.db.get_language()
+        chosen = prompt_select_language(self.stdscr, current)
+        if not chosen:
+            return None
+        return self._apply_language(chosen)
+
+    def handle_toggle_language(self) -> str:
+        """Cycles interface language through SUPPORTED_LANGUAGES and persists it."""
+        curr = self.db.get_language()
+        try:
+            idx = SUPPORTED_LANGUAGES.index(curr)
+        except ValueError:
+            idx = 0
+        new_lang = SUPPORTED_LANGUAGES[(idx + 1) % len(SUPPORTED_LANGUAGES)]
+        return self._apply_language(new_lang)
 
     def run(self):
         init_colors()
@@ -724,7 +806,7 @@ class CmdHelperTUI:
             elif key in (ord('?'), ord('h'), ord('H')):
                 show_help_modal(self.stdscr)
             elif key in (ord('l'), ord('L')):
-                self.handle_toggle_language()
+                self.handle_select_language()
             elif key in (ord('/'), ord('s'), ord('S')):
                 self.search_mode = True
                 self.status_msg = t("status_search_active")
@@ -799,7 +881,9 @@ class CmdHelperTUI:
                         t("modal_del_cmd_prompt", title=cmd_data.get("title", "")[:32]),
                         ""
                     )
-                    if confirm and confirm.lower().strip() in ("si", "sì", "yes", "y"):
+                    if confirm and confirm.lower().strip() in (
+                        "si", "sì", "sí", "yes", "y", "oui", "o", "sim", "ja", "j"
+                    ):
                         self.db.delete_command(cmd_data["id"])
                         self.status_msg = t("status_cmd_deleted")
             elif key in (ord('c'), ord('C')):  # Open config file in nano
@@ -908,7 +992,9 @@ class CmdHelperTUI:
                 t("modal_del_cat_empty_prompt"),
                 "",
             )
-            if not confirm or confirm.lower().strip() not in ("si", "sì", "yes", "y"):
+            if not confirm or confirm.lower().strip() not in (
+                "si", "sì", "sí", "yes", "y", "oui", "o", "sim", "ja", "j"
+            ):
                 self.status_msg = t("status_cat_del_cancelled")
                 return False
             delete_cmds = False
@@ -920,9 +1006,13 @@ class CmdHelperTUI:
                 "",
             )
             ans = (confirm or "").lower().strip()
-            if ans in ("sposta", "move", "custom"):
+            if ans in ("sposta", "move", "custom", "deplacer", "déplacer", "mover", "verschieben"):
                 delete_cmds = False
-            elif ans in ("elimina", "delete", "tutto", "all"):
+            elif ans in (
+                "elimina", "delete", "tutto", "all",
+                "supprimer", "tout", "eliminar", "todo",
+                "apagar", "tudo", "loschen", "löschen", "alles",
+            ):
                 delete_cmds = True
             else:
                 self.status_msg = t("status_cat_del_cancelled")
@@ -1228,7 +1318,7 @@ class CmdHelperTUI:
                 for p_i, p_name in enumerate(placeholders[:5]):
                     p_info = params_dict.get(p_name, {})
                     p_default = p_info.get("default", "")
-                    p_desc = p_info.get("description", "")
+                    p_desc = localize_param_description(p_name, p_info.get("description"))
                     p_line = t("tui_detail_param_line", name=p_name, desc=p_desc, default=p_default)
                     safe_addstr(self.stdscr, p_start_y + 1 + p_i, rx + 2, p_line, curses.color_pair(1), max_rw - 2)
 

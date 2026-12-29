@@ -11,7 +11,7 @@ Consente di memorizzare, organizzare, scorrere, cercare, personalizzare ed esegu
 ## 🌟 Caratteristiche Principali
 
 - 🚀 **Zero dipendenze esterne**: Sviluppato in Python 3 puro (`curses`, `json`, `subprocess`). Funziona immediatamente su qualsiasi server SSH senza dover installare librerie terze o virtual environment.
-- 🌍 **Bilingue (Italiano e Inglese)**: Rileva automaticamente la lingua del sistema (`LANG` / `LC_ALL`), permette di cambiare lingua al volo nella TUI con **`l`** (salvato in `commands.json`), oppure di forzarla da CLI con `--lang it|en`.
+- 🌍 **Multilingua (6 Lingue: IT, EN, FR, ES, PT, DE)**: Rileva automaticamente la lingua del sistema (`LANG` / `LC_ALL`), permette di scegliere la lingua nella TUI con **`l`** (tramite modale di selezione salvato in `commands.json`), oppure di forzarla da CLI con `--lang it|en|fr|es|pt|de`.
 - 🔍 **Ricerca Istantanea**: Digita `/` o `s` per cercare qualsiasi comando per titolo, sintassi, descrizione, tag o categoria.
 - 📋 **Compilazione Guidata Parametri e Valori di Default**: Riconosce i segnaposto `{parametro}`, permette di impostare valori di default e descrizioni opzionali direttamente dalla TUI (`a` / `m`) e mostra una finestra modale per compilarli o confermarli prima dell'esecuzione.
 - ↕️ **Riordino Interattivo e Gestione Categorie**: Riordina le voci dentro ogni gruppo — e le categorie stesse — con **`SPAZIO`** + frecce su/giù. Crea, rinomina ed elimina categorie direttamente dal pannello Categorie.
@@ -57,9 +57,9 @@ Per avviare l'interfaccia completa:
 cmdhelper
 # oppure con l'alias breve
 ch
-# per forzare la lingua nella sessione corrente
+# per forzare la lingua nella sessione corrente (it, en, fr, es, pt, de)
 ch --lang it
-ch --lang en
+ch --lang fr
 ```
 
 #### Tastiera e Scorciatoie nella TUI:
@@ -76,7 +76,7 @@ ch --lang en
 | **`y`** | Clona il comando selezionato subito sotto l'originale (mantenendo tag e default dei parametri, pronto da modificare con `m`) |
 | **`d`** oppure **`CANC`** | Elimina il comando selezionato (o elimina la categoria dal pannello Categorie, scegliendo se spostare i comandi in `Custom` o cancellarli) |
 | **`SPAZIO`** | Attiva/conferma il riordino della voce o della categoria selezionata (`SU`/`GIÙ` per spostare, `SPAZIO` per fissare, `ESC` per annullare) |
-| **`l`** | Cambia la lingua dell'interfaccia tra Italiano (`IT`) e Inglese (`EN`) |
+| **`l`** | Apre il modale di selezione lingua (`IT`, `EN`, `FR`, `ES`, `PT`, `DE`) |
 | **`c`** | Apre l'editor nano sul file di configurazione dei comandi |
 | **`?`** oppure **`h`** | Mostra la schermata di aiuto e scorciatoie |
 | **`q`** oppure **`ESC`** | Esci dall'applicazione (o annulla ricerca/riordino/modale) |

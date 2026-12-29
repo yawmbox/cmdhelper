@@ -327,7 +327,7 @@ class CommandDatabase:
 
         raw_title = (original.get("title") or t_lang(lang, "default_custom_title")).strip()
         base_title = re.sub(
-            r"\s*\((?:copia|copy)(?:\s+\d+)?\)\s*$",
+            r"\s*\((?:copia|copy|copie|cópia|kopie)(?:\s+\d+)?\)\s*$",
             "",
             raw_title,
             flags=re.IGNORECASE,

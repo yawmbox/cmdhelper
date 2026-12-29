@@ -8,7 +8,7 @@ set -e
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Detect locale for installer messages (Italian if it_*, otherwise English)
+# Detect locale for installer messages (IT, FR, ES, PT, DE, default EN)
 LOCALE_VAL="${CMDHELPER_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
 case "${LOCALE_VAL,,}" in
     it*)
@@ -21,6 +21,50 @@ case "${LOCALE_VAL,,}" in
         MSG_ACTIVATE="Per attivare subito 'ch' e il supporto 'cd' nella finestra di terminale corrente esegui:"
         MSG_LAUNCH="Dopodiché potrai avviarla semplicemente digitando:"
         MSG_OR="oppure"
+        ;;
+    fr*)
+        MSG_INSTALLING="[CMDHELPER] Installation en cours..."
+        MSG_EXEC_CREATED="✓ Exécutable créé dans :"
+        MSG_PATH_ADDED="✓ PATH ajouté à"
+        MSG_ALIAS_COMMENT="# Wrapper shell pour CMDHELPER (prend en charge 'cd' persistant)"
+        MSG_ALIAS_ADDED="✓ Fonctions shell 'cmdhelper' et 'ch' configurées dans"
+        MSG_DONE="Installation terminée avec succès !"
+        MSG_ACTIVATE="Pour activer 'ch' et 'cd' persistant dans la session courante, exécutez :"
+        MSG_LAUNCH="Vous pourrez ensuite le lancer en tapant simplement :"
+        MSG_OR="ou"
+        ;;
+    es*)
+        MSG_INSTALLING="[CMDHELPER] Instalando..."
+        MSG_EXEC_CREATED="✓ Ejecutable creado en:"
+        MSG_PATH_ADDED="✓ PATH añadido a"
+        MSG_ALIAS_COMMENT="# Wrapper shell para CMDHELPER (soporta 'cd' persistente)"
+        MSG_ALIAS_ADDED="✓ Funciones shell 'cmdhelper' y 'ch' configuradas en"
+        MSG_DONE="¡Instalación completada con éxito!"
+        MSG_ACTIVATE="Para activar 'ch' y 'cd' persistente en la sesión actual, ejecuta:"
+        MSG_LAUNCH="Después podrás iniciarlo escribiendo simplemente:"
+        MSG_OR="o"
+        ;;
+    pt*)
+        MSG_INSTALLING="[CMDHELPER] Instalando..."
+        MSG_EXEC_CREATED="✓ Executável criado em:"
+        MSG_PATH_ADDED="✓ PATH adicionado a"
+        MSG_ALIAS_COMMENT="# Wrapper shell para CMDHELPER (suporta 'cd' persistente)"
+        MSG_ALIAS_ADDED="✓ Funções shell 'cmdhelper' e 'ch' configuradas em"
+        MSG_DONE="Instalação concluída com sucesso!"
+        MSG_ACTIVATE="Para ativar 'ch' e 'cd' persistente na sessão atual, execute:"
+        MSG_LAUNCH="Depois você poderá iniciá-lo digitando simplesmente:"
+        MSG_OR="ou"
+        ;;
+    de*)
+        MSG_INSTALLING="[CMDHELPER] Installation läuft..."
+        MSG_EXEC_CREATED="✓ Ausführbare Datei erstellt unter:"
+        MSG_PATH_ADDED="✓ PATH hinzugefügt zu"
+        MSG_ALIAS_COMMENT="# Shell-Wrapper für CMDHELPER (unterstützt persistentes 'cd')"
+        MSG_ALIAS_ADDED="✓ Shell-Funktionen 'cmdhelper' und 'ch' konfiguriert in"
+        MSG_DONE="Installation erfolgreich abgeschlossen!"
+        MSG_ACTIVATE="Um 'ch' und persistentes 'cd' in der aktuellen Sitzung zu aktivieren, führe aus:"
+        MSG_LAUNCH="Danach kannst du es einfach starten mit:"
+        MSG_OR="oder"
         ;;
     *)
         MSG_INSTALLING="[CMDHELPER] Installing..."

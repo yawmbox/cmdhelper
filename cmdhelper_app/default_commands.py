@@ -5,6 +5,7 @@ Contains categorized useful Linux/MX-Linux commands with placeholders in Italian
 
 import copy
 from typing import Any, Dict, List, Optional
+from .default_commands_extra import EXTRA_DEFAULT_COMMANDS
 from .i18n import get_language, normalize_language
 
 DEFAULT_COMMANDS_IT: List[Dict[str, Any]] = [
@@ -869,5 +870,10 @@ DEFAULT_COMMANDS = DEFAULT_COMMANDS_IT
 def get_default_commands(lang: Optional[str] = None) -> List[Dict[str, Any]]:
     """Returns a fresh deep copy of default commands in the requested (or active) language."""
     active = normalize_language(lang) or get_language()
-    source = DEFAULT_COMMANDS_IT if active == "it" else DEFAULT_COMMANDS_EN
+    if active == "it":
+        source = DEFAULT_COMMANDS_IT
+    elif active in EXTRA_DEFAULT_COMMANDS:
+        source = EXTRA_DEFAULT_COMMANDS[active]
+    else:
+        source = DEFAULT_COMMANDS_EN
     return copy.deepcopy(source)

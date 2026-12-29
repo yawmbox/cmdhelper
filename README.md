@@ -11,7 +11,7 @@ It lets you store, browse, organize, search, parameterize, and run shell command
 ## 🌟 Key Features
 
 - 🚀 **Zero External Dependencies**: Built in pure Python 3 (`curses`, `json`, `subprocess`). Runs immediately on any Linux/SSH server with no third-party libraries or virtual environments required.
-- 🌍 **Bilingual (English & Italian)**: Automatically detects your system locale (`LANG` / `LC_ALL`), lets you toggle language on the fly in the TUI with **`l`** (persisted in `commands.json`), or override it per run with `--lang en|it`.
+- 🌍 **Multilingual (6 Languages: EN, IT, FR, ES, PT, DE)**: Automatically detects your system locale (`LANG` / `LC_ALL`), lets you choose any language in the TUI with **`l`** (via a picker modal, persisted in `commands.json`), or override it per run with `--lang en|it|fr|es|pt|de`.
 - 🔍 **Instant Live Search**: Press `/` or `s` to filter commands by title, syntax, description, category, or tags.
 - 📋 **Guided Parameter Prompts & Defaults**: Automatically detects `{placeholder}` parameters, lets you configure default values and optional descriptions right from the TUI (`a` / `m`), and opens a modal to fill or confirm them before execution.
 - ↕️ **Interactive Reordering & Category Management**: Reorder commands inside any group—and reorder categories themselves—using **`SPACE`** + arrow keys. Create, rename, and delete custom categories directly from the Categories panel.
@@ -59,9 +59,9 @@ Launch the interactive interface:
 cmdhelper
 # or using the short alias
 ch
-# force a specific language for this session
+# force a specific language for this session (it, en, fr, es, pt, de)
 ch --lang en
-ch --lang it
+ch --lang fr
 ```
 
 #### Keyboard Shortcuts in the TUI
@@ -78,7 +78,7 @@ ch --lang it
 | **`y`** | Clone the selected command right below the original (preserving tags and parameter defaults, ready to edit with `m`) |
 | **`d`** or **`DELETE`** | Delete the selected command (or delete the category, choosing whether to move its commands to `Custom` or delete all) |
 | **`SPACE`** | Reorder the selected command or category (`UP`/`DOWN` to move, `SPACE` to lock & save, `ESC` to cancel) |
-| **`l`** | Toggle interface language between English (`EN`) and Italian (`IT`) |
+| **`l`** | Open the language selector modal (`IT`, `EN`, `FR`, `ES`, `PT`, `DE`) |
 | **`c`** | Open `~/.config/cmdhelper/commands.json` in `nano` |
 | **`?`** or **`h`** | Show the help & shortcuts modal |
 | **`q`** or **`ESC`** | Quit CMDHELPER (or cancel active search/reorder/modal) |
