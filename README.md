@@ -74,6 +74,7 @@ ch --lang it
 | **`e`** | Quick-edit the raw command string before execution |
 | **`a`** | Add a new command (or create a new category when in the Categories panel) |
 | **`m`** | Edit the selected command (or rename the category when in the Categories panel) |
+| **`y`** | Clone the selected command right below the original (preserving tags and parameter defaults, ready to edit with `m`) |
 | **`d`** or **`DELETE`** | Delete the selected command (or delete the category, choosing whether to move its commands to `Custom` or delete all) |
 | **`SPACE`** | Reorder the selected command or category (`UP`/`DOWN` to move, `SPACE` to lock & save, `ESC` to cancel) |
 | **`l`** | Toggle interface language between English (`EN`) and Italian (`IT`) |

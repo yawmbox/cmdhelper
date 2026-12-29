@@ -3,6 +3,7 @@ Data access layer for CMDHELPER.
 Manages persistent JSON storage at ~/.config/cmdhelper/commands.json.
 """
 
+import copy
 import json
 import os
 import re
@@ -294,6 +295,59 @@ class CommandDatabase:
                 self.save()
                 return True
         return False
+
+    def clone_command(
+        self,
+        cmd_id: str,
+        cmd_ref: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Clones an existing command (deep-copying params and tags) and inserts the copy
+        immediately after the original command in self.commands.
+        Returns the newly created command dict, or None if not found.
+        """
+        orig_idx = None
+        if cmd_ref is not None:
+            for i, cmd in enumerate(self.commands):
+                if cmd is cmd_ref:
+                    orig_idx = i
+                    break
+        if orig_idx is None:
+            for i, cmd in enumerate(self.commands):
+                if cmd.get("id") == cmd_id:
+                    orig_idx = i
+                    break
+
+        if orig_idx is None:
+            return None
+
+        original = self.commands[orig_idx]
+        lang = self.get_language()
+        copy_word = t_lang(lang, "clone_suffix_word")
+
+        raw_title = (original.get("title") or t_lang(lang, "default_custom_title")).strip()
+        base_title = re.sub(
+            r"\s*\((?:copia|copy)(?:\s+\d+)?\)\s*$",
+            "",
+            raw_title,
+            flags=re.IGNORECASE,
+        ).strip() or raw_title
+
+        existing_titles = {c.get("title", "").strip().lower() for c in self.commands}
+        candidate = f"{base_title} ({copy_word})"
+        if candidate.lower() in existing_titles:
+            counter = 2
+            while f"{base_title} ({copy_word} {counter})".lower() in existing_titles:
+                counter += 1
+            candidate = f"{base_title} ({copy_word} {counter})"
+
+        cloned = copy.deepcopy(original)
+        cloned["id"] = f"custom_{uuid.uuid4().hex[:8]}"
+        cloned["title"] = candidate
+
+        self.commands.insert(orig_idx + 1, cloned)
+        self.save()
+        return cloned
 
     def move_command(
         self,

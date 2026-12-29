@@ -106,6 +106,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "it": {
         # DB defaults
         "default_custom_title": "Comando personalizzato",
+        "clone_suffix_word": "copia",
         "param_default_desc": "Valore per {name}",
         "param_label_fallback": "Parametro {name}",
         "param_label_braces": "Parametro {{{name}}}",
@@ -175,6 +176,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "help_act_e": "  e                    : Modifica rapida della riga di comando prima dell'esecuzione",
         "help_act_a": "  a                    : Aggiungi comando (o nuova categoria dal pannello Categorie)",
         "help_act_m": "  m                    : Modifica comando (o rinomina categoria dal pannello Categorie)",
+        "help_act_y": "  y                    : Clona il comando selezionato (pronto da modificare con 'm')",
         "help_act_d": "  d / DELETE           : Elimina comando (o elimina categoria dal pannello Categorie)",
         "help_act_space": "  SPAZIO               : Riordina comando o categoria (SU/GIU, poi SPAZIO)",
         "help_act_l": "  l                    : Cambia lingua dell'interfaccia (IT / EN)",
@@ -210,7 +212,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "tui_footer_reorder_cat": "[SU/GIU] Sposta categoria   [SPAZIO] Fissa posizione   [ESC] Annulla",
         "tui_footer_reorder_cmd": "[SU/GIU] Sposta voce   [SPAZIO] Fissa posizione   [ESC] Annulla riordino",
         "tui_footer_categories": "[A] Nuova Cat.  [M] Rinomina  [D] Elimina  [SPAZIO] Riordina  [L] Lingua  [?] Guida  [Q] Esci",
-        "tui_footer_commands": "[ENTER] Esegui  [E] Mod.  [A] Nuovo  [M] Modifica  [D] Elimina  [SPAZIO] Riordina  [L] IT/EN  [?] Guida  [Q] Esci",
+        "tui_footer_commands": "[ENTER] Esegui  [E] Mod.  [A] Nuovo  [M] Modifica  [Y] Clona  [D] Elimina  [SPAZIO] Riordina  [L] IT/EN  [?] Guida",
         # TUI Status messages & dialogs
         "status_welcome": "Premere INVIO per compilare ed eseguire il comando. Premi '?' per l'aiuto.",
         "status_search_active": "Modalità ricerca attiva. Digita per filtrare. [ESC] per uscire.",
@@ -219,6 +221,8 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "status_executed": "Eseguito: {cmd}",
         "status_cmd_added": "Nuovo comando aggiunto con successo!",
         "status_cmd_updated": "Comando aggiornato con successo!",
+        "status_cmd_cloned": "Clonato '{title}'! Premi 'm' per modificarlo.",
+        "status_clone_select_cmd_panel": "Spostati sul pannello Comandi (TAB) per clonare una voce.",
         "status_cmd_deleted": "Comando eliminato.",
         "status_config_reloaded": "File di configurazione riaperto: {path}",
         "status_lang_changed": "Lingua impostata: Italiano",
@@ -262,6 +266,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "en": {
         # DB defaults
         "default_custom_title": "Custom command",
+        "clone_suffix_word": "copy",
         "param_default_desc": "Value for {name}",
         "param_label_fallback": "Parameter {name}",
         "param_label_braces": "Parameter {{{name}}}",
@@ -331,6 +336,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "help_act_e": "  e                    : Quick-edit command line before execution",
         "help_act_a": "  a                    : Add command (or new category in Categories panel)",
         "help_act_m": "  m                    : Edit command (or rename category in Categories panel)",
+        "help_act_y": "  y                    : Clone selected command (ready to edit with 'm')",
         "help_act_d": "  d / DELETE           : Delete command (or delete category in Categories panel)",
         "help_act_space": "  SPACE                : Reorder command or category (UP/DOWN, then SPACE)",
         "help_act_l": "  l                    : Toggle interface language (EN / IT)",
@@ -366,7 +372,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "tui_footer_reorder_cat": "[UP/DN] Move category   [SPACE] Lock position   [ESC] Cancel",
         "tui_footer_reorder_cmd": "[UP/DN] Move item   [SPACE] Lock position   [ESC] Cancel reorder",
         "tui_footer_categories": "[A] New Cat.  [M] Rename  [D] Delete  [SPACE] Reorder  [L] Lang  [?] Help  [Q] Quit",
-        "tui_footer_commands": "[ENTER] Run  [E] QuickEdit  [A] New  [M] Edit  [D] Delete  [SPACE] Reorder  [L] EN/IT  [?] Help  [Q] Quit",
+        "tui_footer_commands": "[ENTER] Run  [E] Edit  [A] New  [M] Modify  [Y] Clone  [D] Del  [SPACE] Reorder  [L] EN/IT  [?] Help  [Q] Quit",
         # TUI Status messages & dialogs
         "status_welcome": "Press ENTER to fill and run a command. Press '?' for help.",
         "status_search_active": "Search mode active. Type to filter. [ESC] to finish.",
@@ -375,6 +381,8 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "status_executed": "Executed: {cmd}",
         "status_cmd_added": "New command added successfully!",
         "status_cmd_updated": "Command updated successfully!",
+        "status_cmd_cloned": "Cloned '{title}'! Press 'm' to edit it.",
+        "status_clone_select_cmd_panel": "Switch to the Commands panel (TAB) to clone an item.",
         "status_cmd_deleted": "Command deleted.",
         "status_config_reloaded": "Config file reloaded: {path}",
         "status_lang_changed": "Language set: English",

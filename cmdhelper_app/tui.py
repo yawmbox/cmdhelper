@@ -593,7 +593,7 @@ def show_help_modal(stdscr):
     """Displays a help modal window."""
     while True:
         max_y, max_x = stdscr.getmaxyx()
-        box_h = min(max_y - 2, 25)
+        box_h = min(max_y - 2, 26)
         box_w = min(78, max_x - 4)
         box_y = max(1, (max_y - box_h) // 2)
         box_x = max(1, (max_x - box_w) // 2)
@@ -617,6 +617,7 @@ def show_help_modal(stdscr):
             (t("help_act_e"), curses.A_NORMAL),
             (t("help_act_a"), curses.A_NORMAL),
             (t("help_act_m"), curses.A_NORMAL),
+            (t("help_act_y"), curses.A_NORMAL),
             (t("help_act_d"), curses.A_NORMAL),
             (t("help_act_space"), curses.A_NORMAL),
             (t("help_act_l"), curses.A_NORMAL),
@@ -785,6 +786,8 @@ class CmdHelperTUI:
                     cmd_data = filtered_cmds[self.selected_cmd_idx]
                     if prompt_add_edit_command(self.stdscr, self.db, existing_cmd=cmd_data):
                         self.status_msg = t("status_cmd_updated")
+            elif key in (ord('y'), ord('Y')):  # Clone selected command
+                self.handle_clone_command(filtered_cmds)
             elif key in (ord('d'), ord('D'), curses.KEY_DC):  # Delete category or command
                 if self.active_panel == "categories":
                     self.handle_delete_category()
@@ -812,6 +815,27 @@ class CmdHelperTUI:
                 self.categories = self.db.get_categories()
                 self.selected_cmd_idx = 0
                 self.status_msg = t("status_config_reloaded", path=config_path)
+
+    def handle_clone_command(self, filtered_cmds: List[Dict[str, Any]]) -> bool:
+        if self.active_panel != "commands":
+            self.status_msg = t("status_clone_select_cmd_panel")
+            return False
+        if not filtered_cmds or not (0 <= self.selected_cmd_idx < len(filtered_cmds)):
+            return False
+
+        cmd_data = filtered_cmds[self.selected_cmd_idx]
+        cloned = self.db.clone_command(cmd_data.get("id", ""), cmd_ref=cmd_data)
+        if not cloned:
+            return False
+
+        new_filtered = self.get_filtered_commands()
+        for idx, item in enumerate(new_filtered):
+            if item is cloned:
+                self.selected_cmd_idx = idx
+                break
+
+        self.status_msg = t("status_cmd_cloned", title=cloned.get("title", "")[:32])
+        return True
 
     def handle_add_category(self) -> bool:
         name = prompt_input(

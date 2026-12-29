@@ -72,6 +72,7 @@ ch --lang en
 | **`e`** | Modifica rapida del testo del comando prima di eseguirlo |
 | **`a`** | Aggiungi un nuovo comando (o crea una nuova categoria dal pannello Categorie) |
 | **`m`** | Modifica il comando selezionato (o rinomina la categoria dal pannello Categorie) |
+| **`y`** | Clona il comando selezionato subito sotto l'originale (mantenendo tag e default dei parametri, pronto da modificare con `m`) |
 | **`d`** oppure **`CANC`** | Elimina il comando selezionato (o elimina la categoria dal pannello Categorie, scegliendo se spostare i comandi in `Custom` o cancellarli) |
 | **`SPAZIO`** | Attiva/conferma il riordino della voce o della categoria selezionata (`SU`/`GIÙ` per spostare, `SPAZIO` per fissare, `ESC` per annullare) |
 | **`l`** | Cambia la lingua dell'interfaccia tra Italiano (`IT`) e Inglese (`EN`) |
