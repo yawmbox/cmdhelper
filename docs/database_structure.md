@@ -18,6 +18,8 @@ CMDHELPER utilizza un file JSON locale (zero dipendenze esterne, gestito in `cmd
 | Campo | Tipo | Obbligatorio | Descrizione |
 | :--- | :--- | :---: | :--- |
 | `version` | `integer` | Sì | Versione dello schema dati (attualmente `1`). |
+| `category_order` | `array<string>` | No | Ordine personalizzato delle categorie (presente solo se l'utente ha riordinato le categorie). |
+| `custom_categories` | `array<string>` | No | Elenco di categorie create esplicitamente dall'utente, mantenute visibili anche quando vuote. |
 | `commands` | `array<Command>` | Sì | Lista ordinata di oggetti comando. I nuovi comandi aggiunti dall'utente vengono inseriti in testa (`index 0`). |
 
 > Nota di compatibilità: in lettura (`CommandDatabase.load()`), è supportato anche il formato legacy in cui la radice del JSON è direttamente una `list` di comandi.
@@ -55,11 +57,24 @@ CMDHELPER utilizza un file JSON locale (zero dipendenze esterne, gestito in `cmd
 - In creazione (`add_command`) e modifica (`update_command`), l'array `params` viene sempre sincronizzato con i segnaposto effettivamente presenti in `command`, conservando `default` e `description` dei segnaposto già configurati.
 - Nella TUI, `prompt_add_edit_command()` invoca `prompt_configure_params()` quando la sintassi contiene almeno un segnaposto, permettendo di impostare `default` e `description` prima del salvataggio.
 
-### Ordinamento delle categorie (`CommandDatabase.get_categories()`)
-Le categorie esposte dalla UI e dalla CLI seguono questo ordine fisso:
-1. **`Custom`** (sempre presente in prima posizione e selezionata per default all'avvio della TUI, anche se vuota)
-2. **`Tutti i comandi`** (categoria virtuale che disattiva il filtro per categoria)
-3. Tutte le altre categorie distinte presenti nei comandi, ordinate alfabeticamente (con normalizzazione `.strip()`).
+### Ordinamento delle categorie (`CommandDatabase.get_categories()` / `move_category()`)
+- In assenza di `category_order` personalizzato, le categorie seguono l'ordine predefinito:
+  1. **`Custom`** (sempre presente e selezionata per default all'avvio della TUI, anche se vuota)
+  2. **`Tutti i comandi`** (categoria virtuale che disattiva il filtro per categoria)
+  3. Tutte le altre categorie distinte presenti nei comandi, ordinate alfabeticamente (con normalizzazione `.strip()`).
+- Quando l'utente riordina le categorie dalla TUI tramite **`SPAZIO`** (`SU`/`GIÙ` + **`SPAZIO`** per salvare, **`ESC`** per annullare), `CommandDatabase.move_category()` aggiorna `category_order` e lo persiste atomicamente nel JSON.
+- Eventuali nuove categorie aggiunte successivamente vengono accodate automaticamente in ordine alfabetico senza alterare l'ordine già personalizzato.
+
+### Gestione CRUD delle categorie (`add_category`, `rename_category`, `delete_category`)
+- Le categorie di sistema `Custom` e `Tutti i comandi` (`PROTECTED_CATEGORIES`) non possono essere rinominate né eliminate.
+- **`add_category(name)`**: aggiunge la categoria in `custom_categories` (e in coda a `category_order` se già personalizzato), impedendo duplicati case-insensitive e rendendola persistente anche da vuota.
+- **`rename_category(old_name, new_name)`**: aggiorna il campo `category` di tutti i comandi appartenenti a `old_name`, aggiorna `custom_categories` e conserva la posizione esatta in `category_order` (consente correzioni di maiuscole/minuscole sullo stesso nome ma blocca collisioni con altre categorie).
+- **`delete_category(name, delete_commands=False)`**: rimuove la categoria da `custom_categories` e `category_order`; con `delete_commands=False` sposta i comandi esistenti in `Custom` (scelta `sposta` in TUI), mentre con `delete_commands=True` elimina anche tutti i comandi del gruppo (scelta `elimina` in TUI).
+
+### Ordinamento dei comandi all'interno dei gruppi (`CommandDatabase.move_command()`)
+- L'ordine di visualizzazione dei comandi in ciascun gruppo e in `Tutti i comandi` (nonché in `ch list`) è determinato direttamente dall'ordine degli oggetti nell'array `commands` del JSON, senza richiedere campi aggiuntivi nello schema.
+- `CommandDatabase.move_command(cmd_id, direction, category, save, cmd_ref)` scambia le posizioni di due voci adiacenti nell'ambito del gruppo selezionato (`category`) lasciando invariato l'ordine relativo delle altre categorie.
+- Nella TUI, premendo **`SPAZIO`** si entra in modalità riordino (spostamenti in memoria con `SU`/`GIÙ`), premendo di nuovo **`SPAZIO`** l'ordine viene salvato atomicamente su disco, mentre **`ESC`** ripristina lo snapshot precedente.
 
 ### Categorie predefinite in `DEFAULT_COMMANDS`
 - `Dischi & Storage`

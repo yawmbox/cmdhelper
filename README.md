@@ -62,9 +62,10 @@ ch
 | **`/`** oppure **`s`** | Attiva la ricerca in tempo reale |
 | **`INVIO` / `ENTER`** | Apri la compilazione dei parametri ed esegui il comando |
 | **`e`** | Modifica rapida del testo del comando prima di eseguirlo |
-| **`a`** | Aggiungi un nuovo comando personalizzato |
-| **`m`** | Modifica il comando selezionato |
-| **`d`** oppure **`CANC`** | Elimina il comando selezionato |
+| **`a`** | Aggiungi un nuovo comando (o crea una nuova categoria dal pannello Categorie) |
+| **`m`** | Modifica il comando selezionato (o rinomina la categoria dal pannello Categorie) |
+| **`d`** oppure **`CANC`** | Elimina il comando selezionato (o elimina la categoria dal pannello Categorie, scegliendo se spostare i comandi in `Custom` o cancellarli) |
+| **`SPAZIO`** | Attiva/conferma il riordino della voce o della categoria selezionata (`SU`/`GIÙ` per spostare, `SPAZIO` per fissare, `ESC` per annullare) |
 | **`c`** | Apre l'editor nano sul file di configurazione dei comandi |
 | **`?`** oppure **`h`** | Mostra la schermata di aiuto e scorciatoie |
 | **`q`** oppure **`ESC`** | Esci dall'applicazione |
