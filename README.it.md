@@ -16,6 +16,7 @@ Consente di memorizzare, organizzare, scorrere, cercare, personalizzare ed esegu
 - 📋 **Compilazione Guidata Parametri e Valori di Default**: Riconosce i segnaposto `{parametro}`, permette di impostare valori di default e descrizioni opzionali direttamente dalla TUI (`a` / `m`) e mostra una finestra modale per compilarli o confermarli prima dell'esecuzione.
 - ↕️ **Riordino Interattivo e Gestione Categorie**: Riordina le voci dentro ogni gruppo — e le categorie stesse — con **`SPAZIO`** + frecce su/giù. Crea, rinomina ed elimina categorie direttamente dal pannello Categorie.
 - ✏️ **Modifica Rapida "on-the-fly"**: Premi `e` per modificare liberamente la riga di comando finale prima dell'invio alla shell.
+- 📂 **Supporto `cd` Persistente**: Eseguire comandi `cd` dentro CMDHELPER aggiorna la directory corrente sia per i comandi successivi nella stessa sessione sia nella shell padre all'uscita (tramite le funzioni wrapper configurate da `install.sh`).
 - 💾 **Database JSON Personalizzabile**: I dati sono salvati atomicamente in `~/.config/cmdhelper/commands.json`. Puoi aggiungere, modificare ed eliminare comandi sia dall'interfaccia TUI sia editando direttamente il file JSON.
 - 🌐 **Pre-popolato con 37 comandi utili**:
   - **Custom** (visualizzato per default all'avvio, seguito subito da **Tutti i comandi**)
@@ -38,7 +39,7 @@ Consente di memorizzare, organizzare, scorrere, cercare, personalizzare ed esegu
 ./install.sh
 ```
 
-Lo script installerà `cmdhelper` in `~/.local/bin` (o `/usr/local/bin` se eseguito da `root`) e aggiungerà l'alias breve **`ch`** nel tuo file `~/.bashrc` e `~/.zshrc`.
+Lo script installerà `cmdhelper` in `~/.local/bin` (o `/usr/local/bin` se eseguito da `root`) e configurerà le funzioni wrapper `cmdhelper` e **`ch`** nel tuo file `~/.bashrc` e `~/.zshrc` (abilitando il cambio directory persistente con `cd`).
 
 Per ricaricare l'alias nella sessione corrente:
 ```bash

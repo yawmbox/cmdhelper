@@ -16,6 +16,7 @@ It lets you store, browse, organize, search, parameterize, and run shell command
 - 📋 **Guided Parameter Prompts & Defaults**: Automatically detects `{placeholder}` parameters, lets you configure default values and optional descriptions right from the TUI (`a` / `m`), and opens a modal to fill or confirm them before execution.
 - ↕️ **Interactive Reordering & Category Management**: Reorder commands inside any group—and reorder categories themselves—using **`SPACE`** + arrow keys. Create, rename, and delete custom categories directly from the Categories panel.
 - ✏️ **On-the-Fly Quick Edit**: Press `e` to freely tweak the final command line before running it.
+- 📂 **Persistent `cd` Support**: Running `cd` commands inside CMDHELPER updates the active directory for subsequent commands *and* switches your parent shell directory automatically on exit (via the shell wrapper installed by `install.sh`).
 - 💾 **Portable JSON Database**: Stored at `~/.config/cmdhelper/commands.json` (respects `XDG_CONFIG_HOME`) with atomic writes. Easy to back up or share across servers.
 - 🌐 **Pre-populated with 37 Useful Commands**:
   - **Custom** (displayed by default on startup, followed by **All commands**)
@@ -38,7 +39,7 @@ Run the included installer script:
 ./install.sh
 ```
 
-The script installs `cmdhelper` in `~/.local/bin` (or `/usr/local/bin` when run as `root`) and adds the short alias **`ch`** to `~/.bashrc` and `~/.zshrc`.
+The script installs `cmdhelper` in `~/.local/bin` (or `/usr/local/bin` when run as `root`) and configures the `cmdhelper` / **`ch`** shell wrapper functions in `~/.bashrc` and `~/.zshrc` (enabling persistent `cd` directory changes on exit).
 
 Reload your shell profile to activate the alias immediately:
 

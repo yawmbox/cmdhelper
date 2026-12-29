@@ -136,6 +136,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "runner_error": "Errore durante l'esecuzione: {error}",
         "runner_ok": "Comando completato con successo (Codice di uscita: 0).",
         "runner_fail": "Comando terminato con codice di errore: {code}.",
+        "runner_cwd_changed": "Directory corrente aggiornata: {path}",
         "runner_press_enter": "Premere INVIO per tornare a CMDHELPER...",
         # TUI Modals - prompt_input
         "modal_input_hint": "[ENTER] Conferma   [ESC] Annulla",
@@ -296,6 +297,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "runner_error": "Error during execution: {error}",
         "runner_ok": "Command completed successfully (Exit code: 0).",
         "runner_fail": "Command exited with error code: {code}.",
+        "runner_cwd_changed": "Working directory changed to: {path}",
         "runner_press_enter": "Press ENTER to return to CMDHELPER...",
         # TUI Modals - prompt_input
         "modal_input_hint": "[ENTER] Confirm   [ESC] Cancel",
