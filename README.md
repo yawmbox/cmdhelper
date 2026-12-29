@@ -118,3 +118,4 @@ Tutti i dati sono salvati in formato JSON leggibile nell'Home dell'utente:
 `~/.config/cmdhelper/commands.json`
 
 Puoi fare un backup o condividere il tuo file `commands.json` tra diversi server Linux o sessioni SSH.
+# cmdhelper
