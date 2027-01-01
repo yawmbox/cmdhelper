@@ -96,7 +96,8 @@ echo -e "\033[1;34m===================================================\033[0m"
 mkdir -p "$INSTALL_DIR"
 mkdir -p "$LIB_DIR"
 
-# Copy python application module and entrypoint
+# Cleanly copy python application module and entrypoint (safe on Classic <-> Advanced switch)
+rm -rf "$LIB_DIR/cmdhelper_app"
 cp -r "$PROJECT_DIR/cmdhelper_app" "$LIB_DIR/"
 cp "$PROJECT_DIR/cmdhelper" "$LIB_DIR/cmdhelper"
 chmod +x "$LIB_DIR/cmdhelper"

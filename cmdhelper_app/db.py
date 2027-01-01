@@ -152,6 +152,7 @@ class CommandDatabase:
 
     def save(self) -> None:
         """Saves current command list and optional metadata to JSON file."""
+        self.file_path.parent.mkdir(parents=True, exist_ok=True)
         data: Dict[str, Any] = {
             "version": 1,
             "commands": self.commands

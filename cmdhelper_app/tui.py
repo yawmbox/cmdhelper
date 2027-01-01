@@ -6,6 +6,8 @@ custom command editor, help modal, and keyboard input loop.
 
 import curses
 import curses.textpad
+import datetime
+import socket
 import sys
 import os
 import re
@@ -22,6 +24,73 @@ from .i18n import (
     t,
 )
 from .runner import run_command_in_terminal
+
+HELP_CREDITS_START_YEAR = 2026
+HELP_CREDITS_AUTHOR = "Pietro Bisignano - pietro.bisignano@etik.com"
+
+
+def get_help_credits(current_year: Optional[int] = None) -> str:
+    """Returns dynamic author credits ('2026 - ...' in 2026, '2026/<year> - ...' from 2027 onward)."""
+    year = current_year if current_year is not None else datetime.date.today().year
+    year_span = f"{HELP_CREDITS_START_YEAR}/{year}" if year > HELP_CREDITS_START_YEAR else str(HELP_CREDITS_START_YEAR)
+    return f"{year_span} - {HELP_CREDITS_AUTHOR}"
+
+
+HELP_CREDITS = get_help_credits()
+
+
+def get_short_hostname() -> str:
+    """Returns the concise local hostname (without FQDN domain) for display in the TUI topbar."""
+    host = ""
+    try:
+        host = socket.gethostname()
+    except OSError:
+        pass
+    if not host and hasattr(os, "uname"):
+        try:
+            host = os.uname().nodename
+        except OSError:
+            pass
+    short = host.strip().split(".")[0].strip() if host else ""
+    return short or "localhost"
+
+
+def wrap_footer_shortcuts(shortcuts: str, max_w: int, max_lines: int = 2) -> List[str]:
+    """
+    Wraps a double-space-separated hotkey footer across 1..max_lines rows without
+    splitting individual '[KEY] Label' items. Uses 1 row when everything fits on wide
+    terminals, and cleanly wraps onto 2 rows on compact (e.g. 80-col) terminals so
+    every hotkey remains visible.
+    """
+    if max_w <= 0:
+        return [""]
+    text = shortcuts.strip()
+    if len(text) <= max_w or max_lines <= 1:
+        return [text[:max_w]]
+
+    tokens = [tok.strip() for tok in re.split(r"\s{2,}", text) if tok.strip()]
+    if len(tokens) <= 1:
+        return [text[:max_w]]
+
+    def _pack(sep: str) -> List[str]:
+        lines: List[str] = []
+        current = ""
+        for tok in tokens:
+            candidate = f"{current}{sep}{tok}" if current else tok
+            if len(candidate) <= max_w:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = tok
+        if current:
+            lines.append(current)
+        return lines
+
+    packed = _pack("  ")
+    if len(packed) > max_lines:
+        packed = _pack(" ")
+    return [line[:max_w] for line in packed[:max_lines]]
 
 
 def init_colors():
@@ -655,10 +724,11 @@ def prompt_select_language(stdscr, current_lang: str) -> Optional[str]:
 
 
 def show_help_modal(stdscr):
-    """Displays a help modal window."""
+    """Displays a scrollable help modal window with author credits pinned at the bottom."""
+    scroll_offset = 0
     while True:
         max_y, max_x = stdscr.getmaxyx()
-        box_h = min(max_y - 2, 26)
+        box_h = min(max_y - 2, 29)
         box_w = min(78, max_x - 4)
         box_y = max(1, (max_y - box_h) // 2)
         box_x = max(1, (max_x - box_w) // 2)
@@ -695,22 +765,48 @@ def show_help_modal(stdscr):
             (t("help_ph_2"), curses.A_NORMAL),
         ]
 
-        for idx, (line_text, attr) in enumerate(help_lines):
-            if idx + 2 >= box_h - 2:
-                break
-            safe_addstr(win, idx + 2, 2, line_text, attr, box_w - 4)
+        inner_w = max(1, box_w - 4)
+        max_visible = max(1, box_h - 5)
+        max_scroll = max(0, len(help_lines) - max_visible)
+        scroll_offset = max(0, min(scroll_offset, max_scroll))
 
-        safe_addstr(win, box_h - 2, 2, t("help_footer"), curses.color_pair(7), box_w - 4)
+        for idx in range(max_visible):
+            line_idx = scroll_offset + idx
+            if line_idx >= len(help_lines):
+                break
+            line_text, attr = help_lines[line_idx]
+            safe_addstr(win, idx + 2, 2, line_text, attr, inner_w)
+
+        if box_h >= 6:
+            credit_text = get_help_credits()[:inner_w]
+            credit_x = 2 + max(0, (inner_w - len(credit_text)) // 2)
+            safe_addstr(
+                win,
+                box_h - 3,
+                credit_x,
+                credit_text,
+                curses.color_pair(1) | curses.A_BOLD,
+                max(1, box_w - 2 - credit_x),
+            )
+
+        safe_addstr(win, box_h - 2, 2, t("help_footer"), curses.color_pair(7), inner_w)
         win.refresh()
 
         key = win.getch()
-        if key:
+        if key in (curses.KEY_UP, ord('k')):
+            if scroll_offset > 0:
+                scroll_offset -= 1
+        elif key in (curses.KEY_DOWN, ord('j')):
+            if scroll_offset < max_scroll:
+                scroll_offset += 1
+        elif key:
             break
 
 
 class CmdHelperTUI:
     def __init__(self, stdscr, language: Optional[str] = None):
         self.stdscr = stdscr
+        self.hostname: str = get_short_hostname()
         self.db = CommandDatabase(language=language) if language is not None else CommandDatabase()
 
         # UI State
@@ -1172,31 +1268,56 @@ class CmdHelperTUI:
 
         # 1. Header Bar (Row 0)
         lang_code = self.db.get_language().upper()
-        header_text = t("tui_header_title", version=__version__, lang=lang_code)
         search_prefix = t("tui_search_active_prefix")
         search_status = t("tui_search_query", query=self.query) if self.query else t("tui_search_prompt")
         if self.search_mode:
             search_status = f"{search_prefix}{self.query}_]"
 
+        max_header_w = max(1, max_x - len(search_status) - 3)
+        display_host = self.hostname
+        header_text = t("tui_header_title", version=__version__, host=display_host, lang=lang_code)
+        if len(header_text) > max_header_w and len(display_host) > 6:
+            overflow = len(header_text) - max_header_w
+            keep = max(4, len(display_host) - overflow - 1)
+            display_host = display_host[:keep] + "…"
+            header_text = t("tui_header_title", version=__version__, host=display_host, lang=lang_code)
+
         safe_addstr(self.stdscr, 0, 0, " " * max_x, curses.color_pair(1) | curses.A_REVERSE)
-        safe_addstr(self.stdscr, 0, 1, header_text, curses.color_pair(1) | curses.A_REVERSE | curses.A_BOLD)
+        safe_addstr(self.stdscr, 0, 1, header_text, curses.color_pair(1) | curses.A_REVERSE | curses.A_BOLD, max_header_w)
         safe_addstr(self.stdscr, 0, max_x - len(search_status) - 2, search_status, curses.color_pair(3) | curses.A_REVERSE | curses.A_BOLD)
+
+        # Determine footer shortcuts & adaptive height (1 line on wide terminals, 2 lines on compact)
+        is_cat_reorder = self.reorder_mode and self.reorder_target == "categories"
+        is_cmd_reorder = self.reorder_mode and self.reorder_target == "commands"
+        if is_cat_reorder:
+            shortcuts = t("tui_footer_reorder_cat")
+        elif is_cmd_reorder:
+            shortcuts = t("tui_footer_reorder_cmd")
+        elif self.active_panel == "categories":
+            shortcuts = t("tui_footer_categories")
+        else:
+            shortcuts = t("tui_footer_commands")
+
+        footer_lines = wrap_footer_shortcuts(
+            shortcuts,
+            max(1, max_x - 2),
+            max_lines=2 if max_y >= 14 else 1,
+        )
+        footer_h = len(footer_lines)
 
         # Main Layout Geometry
         main_y = 1
-        main_h = max_y - 3
+        main_h = max_y - 2 - footer_h
 
         # Left Column width (Categories + Commands List) vs Right Column (Detail View)
         left_w = max(30, int(max_x * 0.45))
         right_w = max_x - left_w
 
-        # Divide Left Column into Categories (top 30%) and Commands List (bottom 70%)
+        # Divide Left Column into Categories (top 35%) and Commands List (bottom 65%)
         cat_h = max(5, int(main_h * 0.35))
         cmd_h = main_h - cat_h
 
         # Draw Borders
-        is_cat_reorder = self.reorder_mode and self.reorder_target == "categories"
-        is_cmd_reorder = self.reorder_mode and self.reorder_target == "commands"
         cat_active_color = 3 if is_cat_reorder else (1 if self.active_panel == "categories" else 8)
         cmd_active_color = 3 if is_cmd_reorder else (1 if self.active_panel == "commands" else 8)
         cat_box_title = t("tui_panel_categories_reorder") if is_cat_reorder else t("tui_panel_categories")
@@ -1332,18 +1453,12 @@ class CmdHelperTUI:
             ry = main_y + 2
             safe_addstr(self.stdscr, ry, rx, t("tui_no_commands"), curses.color_pair(6))
 
-        # Bottom Bar: Shortcuts & Status
-        footer_y = max_y - 2
-        safe_addstr(self.stdscr, footer_y, 0, " " * max_x, curses.color_pair(5))
-        if is_cat_reorder:
-            shortcuts = t("tui_footer_reorder_cat")
-        elif is_cmd_reorder:
-            shortcuts = t("tui_footer_reorder_cmd")
-        elif self.active_panel == "categories":
-            shortcuts = t("tui_footer_categories")
-        else:
-            shortcuts = t("tui_footer_commands")
-        safe_addstr(self.stdscr, footer_y, 1, shortcuts[:max_x - 2], curses.color_pair(5) | curses.A_BOLD)
+        # Bottom Bar: Adaptive 1-or-2-row Shortcuts & Status
+        footer_start_y = max_y - 1 - footer_h
+        for f_idx, f_line in enumerate(footer_lines):
+            row_y = footer_start_y + f_idx
+            safe_addstr(self.stdscr, row_y, 0, " " * max_x, curses.color_pair(5))
+            safe_addstr(self.stdscr, row_y, 1, f_line[:max_x - 2], curses.color_pair(5) | curses.A_BOLD)
 
         # Status line (Last row)
         safe_addstr(self.stdscr, max_y - 1, 0, " " * max_x, curses.A_NORMAL)
